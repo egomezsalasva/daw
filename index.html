@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -13,13 +13,104 @@
   <body>
     <header class="transport">
       <div class="transport-buttons">
-        <button id="play" type="button">Play</button>
-        <button id="pause" type="button" disabled>Pause</button>
-        <button id="stop" type="button" disabled>Stop</button>
+        <button id="play" type="button" aria-label="Play">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 2.5v11l10-5.5z" />
+          </svg>
+        </button>
+        <button id="pause" type="button" aria-label="Pause" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="3" y="2.5" width="3.5" height="11" rx="0.5" />
+            <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.5" />
+          </svg>
+        </button>
+        <button id="stop" type="button" aria-label="Stop" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="3" y="3" width="10" height="10" rx="0.5" />
+          </svg>
+        </button>
       </div>
       <div class="position" id="position" aria-live="polite">1.1</div>
     </header>
-    <main class="workspace"></main>
+    <main class="workspace">
+      <div class="arrangement">
+        <div class="track-list">
+          <div class="ruler-spacer"></div>
+          <div class="track-header is-active" data-track="1">
+            <button
+              type="button"
+              class="fold-button"
+              data-track="1"
+              aria-expanded="true"
+              aria-label="Fold Track 1"
+            >
+              <span class="chevron" aria-hidden="true"></span>
+            </button>
+            Track 1
+            <span class="track-resize" data-track="1"></span>
+          </div>
+          <div class="track-header" data-track="2">
+            <button
+              type="button"
+              class="fold-button"
+              data-track="2"
+              aria-expanded="true"
+              aria-label="Fold Track 2"
+            >
+              <span class="chevron" aria-hidden="true"></span>
+            </button>
+            Track 2
+            <span class="track-resize" data-track="2"></span>
+          </div>
+          <div class="track-header" data-track="3">
+            <button
+              type="button"
+              class="fold-button"
+              data-track="3"
+              aria-expanded="true"
+              aria-label="Fold Track 3"
+            >
+              <span class="chevron" aria-hidden="true"></span>
+            </button>
+            Track 3
+            <span class="track-resize" data-track="3"></span>
+          </div>
+          <div class="track-header" data-track="4">
+            <button
+              type="button"
+              class="fold-button"
+              data-track="4"
+              aria-expanded="true"
+              aria-label="Fold Track 4"
+            >
+              <span class="chevron" aria-hidden="true"></span>
+            </button>
+            Track 4
+            <span class="track-resize" data-track="4"></span>
+          </div>
+        </div>
+        <div class="timeline" id="timeline">
+          <div class="timeline-inner" id="timelineInner">
+            <div class="playhead" id="playhead"></div>
+            <div class="ruler" id="ruler"></div>
+            <div class="lanes">
+              <div class="track-lane is-active" data-track="1">
+                <span class="track-resize" data-track="1"></span>
+              </div>
+              <div class="track-lane" data-track="2">
+                <span class="track-resize" data-track="2"></span>
+              </div>
+              <div class="track-lane" data-track="3">
+                <span class="track-resize" data-track="3"></span>
+              </div>
+              <div class="track-lane" data-track="4">
+                <span class="track-resize" data-track="4"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
     <script src="renderer.js"></script>
   </body>
 </html>

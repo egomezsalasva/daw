@@ -33,14 +33,25 @@ body {
 }
 
 .transport button {
-  min-width: 72px;
-  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
   border: 1px solid #3a3a3a;
   border-radius: 4px;
   background: #2a2a2a;
   color: #e8e8e8;
-  font-size: 13px;
   cursor: pointer;
+}
+
+.transport button svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
 }
 
 .transport button:hover:not(:disabled) {
@@ -61,5 +72,231 @@ body {
 
 .workspace {
   flex: 1;
+  min-height: 0;
+  display: flex;
   background: #141414;
+}
+
+.arrangement {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  overflow-y: auto;
+}
+
+.track-list {
+  display: flex;
+  flex-direction: column;
+  width: 128px;
+  flex-shrink: 0;
+  min-height: 100%;
+  border-right: 1px solid #2a2a2a;
+  background: #181818;
+}
+
+.ruler-spacer,
+.ruler {
+  height: 28px;
+  flex-shrink: 0;
+  border-bottom: 1px solid #2a2a2a;
+}
+
+.track-header,
+.track-lane {
+  position: relative;
+  min-height: 0;
+  border-bottom: 1px solid #2a2a2a;
+  transition: flex-basis 0.18s ease;
+}
+
+.track-header {
+  display: flex;
+  flex: 0 0 calc((100% - 28px) / 4);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0 8px;
+  color: #b0b0b0;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.track-header:not(.is-active),
+.track-lane:not(.is-active) {
+  opacity: 0.45;
+}
+
+.track-header.is-active,
+.track-lane.is-active {
+  opacity: 1;
+}
+
+.track-header.is-active {
+  background: #222;
+  color: #e8e8e8;
+}
+
+.fold-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  flex-shrink: 0;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  background: #2a2a2a;
+  cursor: pointer;
+}
+
+.fold-button:hover {
+  background: #3a3a3a;
+}
+
+.fold-button .chevron {
+  width: 0;
+  height: 0;
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+  border-left: 5px solid #c0c0c0;
+  transform: rotate(90deg);
+  transition: transform 0.18s ease;
+}
+
+.fold-button[aria-expanded="false"] .chevron {
+  transform: rotate(0deg);
+}
+
+.track-header.is-folded .track-resize,
+.track-lane.is-folded .track-resize {
+  display: none;
+}
+
+.track-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 8px;
+  cursor: ns-resize;
+  z-index: 3;
+  touch-action: none;
+}
+
+.track-resize::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: transparent;
+}
+
+.track-resize:hover::after,
+.track-resize.is-active::after {
+  background: #6a6a6a;
+}
+
+body.is-resizing-track {
+  cursor: ns-resize;
+  user-select: none;
+}
+
+body.is-resizing-track .track-header,
+body.is-resizing-track .track-lane {
+  transition: none;
+}
+
+.timeline {
+  flex: 1;
+  min-width: 0;
+  min-height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.timeline-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  height: auto;
+  --beat-width: 40px;
+  --bar-width: 160px;
+}
+
+.ruler {
+  display: flex;
+  background-color: #161616;
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0,
+    transparent calc(var(--beat-width) - 1px),
+    #2e2e2e calc(var(--beat-width) - 1px),
+    #2e2e2e var(--beat-width)
+  );
+}
+
+.ruler-bar {
+  flex: 0 0 var(--bar-width);
+  width: var(--bar-width);
+  padding: 6px 8px 0;
+  font-size: 11px;
+  color: #8a8a8a;
+  border-left: 1px solid #3a3a3a;
+}
+
+.ruler-bar:first-child {
+  border-left: none;
+}
+
+.lanes {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+}
+
+.track-lane {
+  flex: 0 0 25%;
+  cursor: pointer;
+  background-color: #141414;
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--bar-width) - 1px),
+      #3a3a3a calc(var(--bar-width) - 1px),
+      #3a3a3a var(--bar-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--beat-width) - 1px),
+      #252525 calc(var(--beat-width) - 1px),
+      #252525 var(--beat-width)
+    );
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: #e85d4c;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -4px;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 8px solid #e85d4c;
 }

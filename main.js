@@ -2,8 +2,8 @@ const { app, BrowserWindow } = require("electron");
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 900,
-    height: 600,
+    width: 1300,
+    height: 800,
     backgroundColor: "#111111",
     title: "DAW",
     webPreferences: {
