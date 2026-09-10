@@ -83,6 +83,7 @@ body {
   gap: 8px;
   width: 200px;
   flex-shrink: 0;
+  min-height: 0;
   padding: 10px 10px;
   border-right: 1px solid #2a2a2a;
   background: #181818;
@@ -126,6 +127,151 @@ body {
 
 .tab-panel.is-open {
   display: flex;
+  flex: 1;
+}
+
+.tab-copy {
+  margin: 0;
+  color: #6a6a6a;
+  font-size: 11px;
+}
+
+.slice-slider {
+  display: block;
+}
+
+.slice-slider input {
+  width: 100%;
+  margin: 0;
+  accent-color: #c45a4c;
+  cursor: pointer;
+}
+
+.slice-slider input:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.audio-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.audio-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: #c8c8c8;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.audio-item:hover {
+  background: #222;
+}
+
+.audio-item.is-selected {
+  background: #2a2a2a;
+  color: #fff;
+}
+
+.audio-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audio-item-time {
+  flex-shrink: 0;
+  color: #8a8a8a;
+  font-variant-numeric: tabular-nums;
+}
+
+.audio-item-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #6a6a6a;
+  cursor: pointer;
+}
+
+.audio-item-remove svg {
+  display: block;
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+}
+
+.audio-item-remove:hover {
+  background: #3a1816;
+  color: #e85d4c;
+}
+
+.confirm-modal {
+  width: min(360px, calc(100% - 32px));
+  padding: 16px;
+  border: 1px solid #3a3a3a;
+  border-radius: 6px;
+  background: #1c1c1c;
+  color: #e8e8e8;
+}
+
+.confirm-modal::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.confirm-modal p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.confirm-actions button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.confirm-actions button:hover {
+  background: #353535;
+}
+
+.confirm-actions #confirmOk {
+  background: #3a1816;
+  border-color: #e85d4c;
+  color: #f2d2ce;
+}
+
+.confirm-actions #confirmOk:hover {
+  background: #4a201c;
 }
 
 .nts-channels,
@@ -542,6 +688,44 @@ body.is-resizing-track .track-lane {
 .sampler-drop.is-live .sampler-hint,
 .sampler-drop.is-recording .sampler-hint {
   display: none;
+}
+
+.sampler-drop.has-sample:not(.is-live) {
+  overflow: hidden;
+  touch-action: none;
+}
+
+.sampler-drop.has-sample:not(.is-live) canvas {
+  cursor: pointer;
+}
+
+.chunk-buttons {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.chunk-clear {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 45%);
+  color: #c8c8c8;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.chunk-clear:hover {
+  background: #3a1816;
+  color: #e85d4c;
 }
 
 .sampler-drop.is-live {

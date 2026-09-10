@@ -205,21 +205,41 @@ function togglePlayPause() {
   }
 }
 
+function isTypingTarget(target) {
+  if (target.isContentEditable || target.tagName === "TEXTAREA") {
+    return true;
+  }
+  if (target.tagName !== "INPUT") {
+    return false;
+  }
+  const type = (target.type || "text").toLowerCase();
+  return type !== "range" && type !== "button" && type !== "checkbox";
+}
+
 window.addEventListener("keydown", (event) => {
-  if (event.code !== "Space" && event.key !== " ") {
+  if (
+    isTypingTarget(event.target) ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey
+  ) {
     return;
   }
 
-  const tag = event.target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || event.target.isContentEditable) {
+  if (event.code === "Space" || event.key === " ") {
+    event.preventDefault();
+    if (!event.repeat) {
+      togglePlayPause();
+    }
     return;
   }
 
+  const letter = event.key.length === 1 ? event.key.toLowerCase() : "";
+  if (letter < "a" || letter > "z") {
+    return;
+  }
   event.preventDefault();
-  if (event.repeat) {
-    return;
-  }
-  togglePlayPause();
+  Sampler.handleLetter(letter, event.repeat);
 });
 
 document.querySelectorAll(".fold-button").forEach((button) => {
@@ -331,6 +351,170 @@ function formatSeconds(total) {
   }
   return `${minutes}:${String(remainder).padStart(2, "0")}`;
 }
+
+function encodeWav(buffer) {
+  const channels = buffer.numberOfChannels;
+  const rate = buffer.sampleRate;
+  const frames = buffer.length;
+  const blockAlign = channels * 2;
+  const dataSize = frames * blockAlign;
+  const view = new DataView(new ArrayBuffer(44 + dataSize));
+  const writeString = (offset, text) => {
+    for (let i = 0; i < text.length; i += 1) {
+      view.setUint8(offset + i, text.charCodeAt(i));
+    }
+  };
+  writeString(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeString(8, "WAVE");
+  writeString(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeString(36, "data");
+  view.setUint32(40, dataSize, true);
+  const channelData = [];
+  for (let channel = 0; channel < channels; channel += 1) {
+    channelData.push(buffer.getChannelData(channel));
+  }
+  let offset = 44;
+  for (let i = 0; i < frames; i += 1) {
+    for (let channel = 0; channel < channels; channel += 1) {
+      const sample = Math.max(-1, Math.min(1, channelData[channel][i]));
+      view.setInt16(
+        offset,
+        sample < 0 ? sample * 0x8000 : sample * 0x7fff,
+        true
+      );
+      offset += 2;
+    }
+  }
+  return view.buffer;
+}
+function mixMono(buffer) {
+  const channels = buffer.numberOfChannels;
+  if (channels === 1) {
+    return buffer.getChannelData(0);
+  }
+  const length = buffer.length;
+  const mixed = new Float32Array(length);
+  for (let channel = 0; channel < channels; channel += 1) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < length; i += 1) {
+      mixed[i] += data[i];
+    }
+  }
+  const scale = 1 / channels;
+  for (let i = 0; i < length; i += 1) {
+    mixed[i] *= scale;
+  }
+  return mixed;
+}
+
+function peakVolume(data, start, rate) {
+  const end = Math.min(data.length, start + Math.floor(rate * 0.03));
+  let peak = 0;
+  for (let i = start; i < end; i += 1) {
+    const amplitude = Math.abs(data[i]);
+    if (amplitude > peak) {
+      peak = amplitude;
+    }
+  }
+  return peak;
+}
+
+function findTransientCandidates(buffer) {
+  const data = mixMono(buffer);
+  const rate = buffer.sampleRate;
+  const hop = Math.max(1, Math.floor(rate * 0.005));
+  const windowSize = hop * 2;
+  const flux = [];
+  let previous = 0;
+  for (let start = 0; start < data.length; start += hop) {
+    const end = Math.min(data.length, start + windowSize);
+    let energy = 0;
+    let high = 0;
+    let last = data[start];
+    for (let i = start; i < end; i += 1) {
+      const sample = data[i];
+      energy += sample * sample;
+      const delta = sample - last;
+      high += delta * delta;
+      last = sample;
+    }
+    const count = end - start;
+    const value =
+      Math.sqrt(high / count) * 0.75 + Math.sqrt(energy / count) * 0.25;
+    flux.push(Math.max(0, value - previous * 0.6));
+    previous = value;
+  }
+
+  let peak = 0;
+  for (let i = 0; i < flux.length; i += 1) {
+    if (flux[i] > peak) {
+      peak = flux[i];
+    }
+  }
+  if (peak <= 0) {
+    return [];
+  }
+
+  const cutoff = peak * 0.15;
+  const minGap = Math.ceil((0.08 * rate) / hop);
+  const candidates = [];
+  let lastHit = -minGap;
+  for (let i = 1; i < flux.length; i += 1) {
+    const prev = flux[i - 1];
+    const next = i + 1 < flux.length ? flux[i + 1] : 0;
+    if (
+      flux[i] >= cutoff &&
+      flux[i] >= prev &&
+      flux[i] >= next &&
+      i - lastHit >= minGap
+    ) {
+      const sample = Math.min(data.length - 1, i * hop);
+      candidates.push({
+        sample,
+        volume: peakVolume(data, sample, rate),
+      });
+      lastHit = i;
+    }
+  }
+  return candidates;
+}
+
+function volumeTiers(candidates) {
+  const volumes = candidates.map((entry) => entry.volume).sort((a, b) => b - a);
+  const tiers = [];
+  for (let i = 0; i < volumes.length; i += 1) {
+    const volume = volumes[i];
+    const last = tiers[tiers.length - 1];
+    if (last === undefined || (last - volume) / last > 0.1) {
+      tiers.push(volume);
+    }
+  }
+  return tiers;
+}
+
+function filterTransients(candidates, step) {
+  if (step <= 1 || candidates.length === 0) {
+    return [0];
+  }
+  const tiers = volumeTiers(candidates);
+  const cutoff = tiers[Math.min(step, tiers.length) - 1];
+  const slices = [0];
+  for (let i = 0; i < candidates.length; i += 1) {
+    if (candidates[i].volume >= cutoff) {
+      slices.push(candidates[i].sample);
+    }
+  }
+  return slices;
+}
+
 const waveformCanvas = document.getElementById("waveform");
 const waveformCtx = waveformCanvas.getContext("2d");
 
@@ -346,6 +530,17 @@ const Sampler = {
   preferSample: false,
   previewSamples: null,
   previewPeaks: null,
+  cachedPeaks: null,
+  transients: [],
+  transientCandidates: [],
+  transientBuffer: null,
+  transientStep: 1,
+  selectedChunk: null,
+  chunkKeys: {},
+  manualTransients: [],
+  viewStart: 0,
+  viewEnd: null,
+  playRange: null,
   source: null,
   playing: false,
   startedAt: 0,
@@ -367,14 +562,17 @@ const Sampler = {
     this.sampleName = name;
     this.preferSample = true;
     this.previewSamples = null;
+    this.previewPeaks = null;
+    this.cachedPeaks = null;
     const length = duration ?? buffer.duration;
     samplerTime.textContent = formatSeconds(length);
-    Library.add({
+    const item = Library.add({
       buffer,
       name,
       peaks: this.previewPeaks ? this.previewPeaks.slice() : null,
       duration: length,
     });
+    this.sampleName = item.name;
     this.showRecorded();
   },
 
@@ -397,7 +595,190 @@ const Sampler = {
       status.textContent = this.sampleName;
     }
     this.syncTransport();
+    this.splitOnTransients();
     this.draw();
+  },
+
+  splitOnTransients() {
+    if (!this.buffer) {
+      this.transientCandidates = [];
+      this.transientBuffer = null;
+      this.transients = [];
+      this.syncSlices();
+      return;
+    }
+    if (this.transientBuffer !== this.buffer) {
+      this.transientCandidates = findTransientCandidates(this.buffer);
+      this.transientBuffer = this.buffer;
+      this.selectedChunk = null;
+      this.chunkKeys = {};
+      this.manualTransients = [];
+      this.resetView();
+    }
+    const auto = filterTransients(this.transientCandidates, this.transientStep);
+    const starts = new Set(auto);
+    this.manualTransients.forEach((sample) => starts.add(sample));
+    this.transients = [...starts].sort((left, right) => left - right);
+    const ranges = this.sliceRanges();
+    if (
+      this.selectedChunk !== null &&
+      !ranges.some((range) => range.start === this.selectedChunk)
+    ) {
+      this.selectedChunk = null;
+    }
+    const liveStarts = new Set(ranges.map((range) => range.start));
+    Object.keys(this.chunkKeys).forEach((key) => {
+      if (!liveStarts.has(Number(key))) {
+        delete this.chunkKeys[key];
+      }
+    });
+    this.syncSlices();
+  },
+
+  setTransientStep(step) {
+    this.transientStep = Math.min(3, Math.max(1, Number(step) || 1));
+    this.splitOnTransients();
+    this.draw();
+  },
+
+  resetView() {
+    this.viewStart = 0;
+    this.viewEnd = null;
+    this.cachedPeaks = null;
+  },
+
+  viewRange() {
+    if (!this.buffer) {
+      return { start: 0, end: 1 };
+    }
+    return {
+      start: this.viewStart,
+      end: this.viewEnd == null ? this.buffer.length : this.viewEnd,
+    };
+  },
+
+  sampleAtRatio(ratio) {
+    const { start, end } = this.viewRange();
+    return start + ratio * (end - start);
+  },
+
+  xOfSample(sample, width) {
+    const { start, end } = this.viewRange();
+    return ((sample - start) / Math.max(1, end - start)) * width;
+  },
+
+  minViewSpan() {
+    if (!this.buffer) {
+      return 1;
+    }
+    return Math.max(256, Math.floor(this.buffer.sampleRate * 0.05));
+  },
+
+  zoomAt(anchorRatio, factor) {
+    if (!this.buffer || samplerDrop.classList.contains("is-live")) {
+      return;
+    }
+    const { start, end } = this.viewRange();
+    const span = end - start;
+    const anchor = start + anchorRatio * span;
+    const nextSpan = Math.min(
+      this.buffer.length,
+      Math.max(this.minViewSpan(), span / factor)
+    );
+    let nextStart = anchor - anchorRatio * nextSpan;
+    let nextEnd = nextStart + nextSpan;
+    if (nextStart < 0) {
+      nextEnd -= nextStart;
+      nextStart = 0;
+    }
+    if (nextEnd > this.buffer.length) {
+      nextStart -= nextEnd - this.buffer.length;
+      nextEnd = this.buffer.length;
+      nextStart = Math.max(0, nextStart);
+    }
+    this.viewStart = Math.floor(nextStart);
+    this.viewEnd =
+      nextEnd >= this.buffer.length - 1 ? null : Math.ceil(nextEnd);
+    this.cachedPeaks = null;
+    this.draw();
+    this.syncChunkButtons();
+  },
+
+  panBy(pixels) {
+    if (!this.buffer || this.viewEnd == null) {
+      return;
+    }
+    const width = waveformCanvas.getBoundingClientRect().width;
+    if (width <= 0) {
+      return;
+    }
+    const { start, end } = this.viewRange();
+    const shift = (pixels / width) * (end - start);
+    let nextStart = start + shift;
+    let nextEnd = end + shift;
+    if (nextStart < 0) {
+      nextEnd -= nextStart;
+      nextStart = 0;
+    }
+    if (nextEnd > this.buffer.length) {
+      nextStart -= nextEnd - this.buffer.length;
+      nextEnd = this.buffer.length;
+    }
+    this.viewStart = Math.floor(Math.max(0, nextStart));
+    this.viewEnd =
+      nextEnd >= this.buffer.length - 1 ? null : Math.ceil(nextEnd);
+    this.cachedPeaks = null;
+    this.draw();
+    this.syncChunkButtons();
+  },
+
+  addTransientAt(ratio) {
+    if (!this.buffer || samplerDrop.classList.contains("is-live")) {
+      return;
+    }
+    const sample = Math.round(this.sampleAtRatio(ratio));
+    const minGap = Math.max(1, Math.floor(this.buffer.sampleRate * 0.01));
+    if (sample <= minGap || sample >= this.buffer.length - minGap) {
+      return;
+    }
+    if (this.transients.some((start) => Math.abs(start - sample) < minGap)) {
+      return;
+    }
+    this.manualTransients.push(sample);
+    this.manualTransients.sort((left, right) => left - right);
+    this.splitOnTransients();
+    this.selectedChunk = sample;
+    this.syncSlices();
+    this.draw();
+  },
+
+  syncSlices() {
+    const status = document.getElementById("sliceStatus");
+    const slider = document.getElementById("sliceSensitivity");
+    if (slider) {
+      slider.disabled = !this.buffer;
+      slider.value = String(this.transientStep);
+    }
+    if (status) {
+      if (!this.buffer) {
+        status.textContent = "";
+      } else {
+        const count = Math.max(1, this.transients.length);
+        const label = count === 1 ? "1 slice" : `${count} slices`;
+        const key =
+          this.selectedChunk === null
+            ? null
+            : this.chunkKeys[this.selectedChunk];
+        if (this.selectedChunk === null) {
+          status.textContent = label;
+        } else if (key) {
+          status.textContent = `${label} · ${key.toUpperCase()}`;
+        } else {
+          status.textContent = `${label} · press a letter`;
+        }
+      }
+    }
+    this.syncChunkButtons();
   },
 
   beginCapture() {
@@ -405,6 +786,15 @@ const Sampler = {
     this.preferSample = false;
     this.previewSamples = [];
     this.previewPeaks = [];
+    this.cachedPeaks = null;
+    this.transients = [];
+    this.transientCandidates = [];
+    this.transientBuffer = null;
+    this.selectedChunk = null;
+    this.chunkKeys = {};
+    this.manualTransients = [];
+    this.resetView();
+    this.syncSlices();
   },
 
   clear(message) {
@@ -413,6 +803,14 @@ const Sampler = {
     this.preferSample = false;
     this.previewSamples = null;
     this.previewPeaks = null;
+    this.cachedPeaks = null;
+    this.transients = [];
+    this.transientCandidates = [];
+    this.transientBuffer = null;
+    this.selectedChunk = null;
+    this.chunkKeys = {};
+    this.manualTransients = [];
+    this.resetView();
     if (!samplerDrop.classList.contains("is-live")) {
       samplerName.textContent = "";
     }
@@ -426,6 +824,7 @@ const Sampler = {
     }
     this.stopPlayback();
     this.syncTransport();
+    this.syncSlices();
     this.draw();
   },
 
@@ -480,48 +879,81 @@ const Sampler = {
     const { width, height } = waveformCanvas;
     waveformCtx.clearRect(0, 0, width, height);
 
-    if (this.previewPeaks && this.previewPeaks.length > 0) {
-      this.drawPeaks(this.previewPeaks, width, height);
+    if (this.buffer) {
+      this.drawPeaks(this.peaksForWidth(width), width, height);
+      this.drawChunks(width, height);
+      this.drawTransients(width, height);
       this.drawPlayhead(width, height);
       return;
     }
 
-    if (!this.buffer) {
-      return;
+    if (this.previewPeaks && this.previewPeaks.length > 0) {
+      this.drawPeaks(this.previewPeaks, width, height);
+      this.drawPlayhead(width, height);
     }
+  },
 
-    const peaks = this.buffer.getChannelData(0);
-    const mid = height / 2;
-    const step = peaks.length / width;
-    const columns = [];
+  peaksForWidth(width) {
+    const view = this.viewRange();
+    if (
+      this.cachedPeaks &&
+      this.cachedPeaks.width === width &&
+      this.cachedPeaks.buffer === this.buffer &&
+      this.cachedPeaks.start === view.start &&
+      this.cachedPeaks.end === view.end
+    ) {
+      return this.cachedPeaks.columns;
+    }
+    const columns = this.computePeaks(this.buffer, width, view.start, view.end);
+    this.cachedPeaks = {
+      width,
+      buffer: this.buffer,
+      start: view.start,
+      end: view.end,
+      columns,
+    };
+    return columns;
+  },
+
+  computePeaks(buffer, width, viewStart, viewEnd) {
+    const channels = [];
+    for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+      channels.push(buffer.getChannelData(channel));
+    }
+    const span = Math.max(1, viewEnd - viewStart);
+    const columns = new Array(width);
     for (let x = 0; x < width; x += 1) {
-      const start = Math.floor(x * step);
-      const end = Math.max(start + 1, Math.floor((x + 1) * step));
+      const start = viewStart + Math.floor((x / width) * span);
+      const end = Math.max(
+        start + 1,
+        viewStart + Math.floor(((x + 1) / width) * span)
+      );
       let min = 1;
       let max = -1;
-      for (let i = start; i < end; i += 1) {
-        const value = peaks[i];
-        if (value < min) {
-          min = value;
-        }
-        if (value > max) {
-          max = value;
+      for (let i = start; i < end && i < buffer.length; i += 1) {
+        for (let channel = 0; channel < channels.length; channel += 1) {
+          const value = channels[channel][i];
+          if (value < min) {
+            min = value;
+          }
+          if (value > max) {
+            max = value;
+          }
         }
       }
-      columns.push({ min, max });
+      columns[x] = { min, max };
     }
-    this.drawPeaks(columns, width, height);
-    this.drawPlayhead(width, height);
+    return columns;
   },
 
   drawPeaks(peaks, width, height) {
     const mid = height / 2;
     waveformCtx.fillStyle = "#c45a4c";
+    const exact = peaks.length === width;
     for (let x = 0; x < width; x += 1) {
-      const index = Math.min(
-        peaks.length - 1,
-        Math.floor((x / width) * peaks.length)
-      );
+      const index = exact
+        ? x
+        : Math.min(peaks.length - 1, Math.floor((x / width) * peaks.length));
       const column = peaks[index];
       const top = mid + column.min * mid;
       const bottom = mid + column.max * mid;
@@ -529,19 +961,189 @@ const Sampler = {
     }
   },
 
+  sliceRanges() {
+    if (!this.buffer) {
+      return [];
+    }
+    const starts = this.transients.length > 0 ? this.transients : [0];
+    const ranges = [];
+    for (let i = 0; i < starts.length; i += 1) {
+      ranges.push({
+        start: starts[i],
+        end: i + 1 < starts.length ? starts[i + 1] : this.buffer.length,
+      });
+    }
+    return ranges;
+  },
+
+  rangeForStart(start) {
+    return this.sliceRanges().find((range) => range.start === start) || null;
+  },
+
+  selectChunkAt(ratio) {
+    if (!this.buffer || samplerDrop.classList.contains("is-live")) {
+      return;
+    }
+    const sample = Math.max(
+      0,
+      Math.min(this.buffer.length - 1, this.sampleAtRatio(ratio))
+    );
+    const range = this.sliceRanges().find(
+      (entry) => sample >= entry.start && sample < entry.end
+    );
+    if (!range) {
+      return;
+    }
+    this.selectedChunk =
+      this.selectedChunk === range.start ? null : range.start;
+    this.syncSlices();
+    this.draw();
+  },
+
+  startForKey(letter) {
+    const start = Object.keys(this.chunkKeys).find(
+      (key) => this.chunkKeys[key] === letter
+    );
+    return start === undefined ? null : Number(start);
+  },
+
+  handleLetter(letter, repeat) {
+    if (!this.buffer) {
+      return;
+    }
+    const assigned = this.startForKey(letter);
+    if (assigned !== null) {
+      this.playSlice(assigned);
+      return;
+    }
+    if (this.selectedChunk === null || repeat) {
+      return;
+    }
+    this.chunkKeys[this.selectedChunk] = letter;
+    this.playSlice(this.selectedChunk);
+    this.syncSlices();
+    this.draw();
+  },
+
+  clearChunkKey(start) {
+    delete this.chunkKeys[start];
+    this.syncSlices();
+    this.draw();
+  },
+
+  syncChunkButtons() {
+    const layer = document.getElementById("chunkButtons");
+    if (!layer) {
+      return;
+    }
+    layer.replaceChildren();
+    if (!this.buffer || samplerDrop.classList.contains("is-live")) {
+      return;
+    }
+    const width = waveformCanvas.getBoundingClientRect().width;
+    if (width <= 0) {
+      return;
+    }
+    const view = this.viewRange();
+    const span = Math.max(1, view.end - view.start);
+    this.sliceRanges().forEach((range) => {
+      const key = this.chunkKeys[range.start];
+      if (!key || range.end <= view.start || range.start >= view.end) {
+        return;
+      }
+      const left = ((range.start - view.start) / span) * width;
+      const chunkWidth = ((range.end - range.start) / span) * width;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "chunk-clear";
+      button.setAttribute("aria-label", `Clear ${key.toUpperCase()}`);
+      button.textContent = "×";
+      button.style.left = `${Math.max(left + 2, left + chunkWidth - 16)}px`;
+      button.style.top = "2px";
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.clearChunkKey(range.start);
+      });
+      layer.append(button);
+    });
+  },
+
   playbackProgress() {
     if (!this.playing || !this.buffer || this.buffer.duration <= 0) {
       return 0;
     }
     const elapsed = this.context().currentTime - this.startedAt;
+    if (this.playRange) {
+      const rate = this.buffer.sampleRate;
+      const start = this.playRange.start / rate;
+      const duration = (this.playRange.end - this.playRange.start) / rate;
+      return Math.min(
+        1,
+        Math.max(
+          0,
+          (start + Math.min(duration, elapsed)) / this.buffer.duration
+        )
+      );
+    }
     return Math.min(1, Math.max(0, elapsed / this.buffer.duration));
+  },
+
+  drawChunks(width, height) {
+    if (!this.buffer) {
+      return;
+    }
+    const dpr = window.devicePixelRatio || 1;
+    const ranges = this.sliceRanges();
+    waveformCtx.font = `600 ${Math.round(11 * dpr)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    waveformCtx.textBaseline = "top";
+    const view = this.viewRange();
+    for (let i = 0; i < ranges.length; i += 1) {
+      const range = ranges[i];
+      if (range.end <= view.start || range.start >= view.end) {
+        continue;
+      }
+      const x = this.xOfSample(range.start, width);
+      const chunkWidth = Math.max(1, this.xOfSample(range.end, width) - x);
+      if (this.selectedChunk === range.start) {
+        waveformCtx.fillStyle = "rgba(232, 210, 120, 0.2)";
+        waveformCtx.fillRect(x, 0, chunkWidth, height);
+      }
+      const key = this.chunkKeys[range.start];
+      if (key) {
+        waveformCtx.fillStyle = "#e8d57a";
+        waveformCtx.fillText(key.toUpperCase(), x + 4 * dpr, 4 * dpr);
+      }
+    }
+  },
+
+  drawTransients(width, height) {
+    if (!this.buffer || this.transients.length === 0) {
+      return;
+    }
+    const mark = Math.max(1, Math.round(width / 700));
+    waveformCtx.fillStyle = "rgba(232, 210, 120, 0.9)";
+    for (let i = 0; i < this.transients.length; i += 1) {
+      const sample = this.transients[i];
+      if (sample <= 0) {
+        continue;
+      }
+      const x = Math.floor(this.xOfSample(sample, width));
+      if (x < 0 || x > width) {
+        continue;
+      }
+      waveformCtx.fillRect(x, 0, mark, height);
+    }
   },
 
   drawPlayhead(width, height) {
     if (!this.playing) {
       return;
     }
-    const x = Math.floor(this.playbackProgress() * width);
+    const sample = this.playbackProgress() * this.buffer.length;
+    const x = Math.floor(this.xOfSample(sample, width));
+    if (x < 0 || x > width) {
+      return;
+    }
     waveformCtx.fillStyle = "#f2f2f2";
     waveformCtx.fillRect(x, 0, Math.max(2, width / 400), height);
   },
@@ -552,9 +1154,9 @@ const Sampler = {
 
     if (!this.analyser) {
       this.analyser = ctx.createAnalyser();
-      this.analyser.fftSize = 2048;
-      this.analyser.smoothingTimeConstant = 0.4;
-      this.liveData = new Uint8Array(this.analyser.fftSize);
+      this.analyser.fftSize = 8192;
+      this.analyser.smoothingTimeConstant = 0.08;
+      this.liveData = new Float32Array(this.analyser.fftSize);
     }
 
     if (!this.elementSource) {
@@ -601,12 +1203,13 @@ const Sampler = {
 
     this.sizeCanvas();
     const { width, height } = waveformCanvas;
-    this.analyser.getByteTimeDomainData(this.liveData);
+    this.analyser.getFloatTimeDomainData(this.liveData);
+    const data = this.liveData;
     if (this.previewSamples) {
       let min = 1;
       let max = -1;
-      for (let i = 0; i < this.liveData.length; i += 1) {
-        const value = this.liveData[i] / 128 - 1;
+      for (let i = 0; i < data.length; i += 1) {
+        const value = data[i];
         if (value < min) {
           min = value;
         }
@@ -625,11 +1228,24 @@ const Sampler = {
     waveformCtx.fillStyle = "#c45a4c";
 
     const mid = height / 2;
+    const step = data.length / width;
     for (let x = 0; x < width; x += 1) {
-      const index = Math.floor((x / width) * this.liveData.length);
-      const amplitude = Math.abs(this.liveData[index] / 128 - 1);
-      const bar = Math.max(1, amplitude * mid);
-      waveformCtx.fillRect(x, mid - bar, 1, bar * 2);
+      const start = Math.floor(x * step);
+      const end = Math.max(start + 1, Math.floor((x + 1) * step));
+      let min = 1;
+      let max = -1;
+      for (let i = start; i < end; i += 1) {
+        const value = data[i];
+        if (value < min) {
+          min = value;
+        }
+        if (value > max) {
+          max = value;
+        }
+      }
+      const top = mid + min * mid;
+      const bottom = mid + max * mid;
+      waveformCtx.fillRect(x, top, 1, Math.max(1, bottom - top));
     }
 
     this.liveRaf = requestAnimationFrame(() => this.drawLive());
@@ -651,7 +1267,26 @@ const Sampler = {
     if (!this.buffer) {
       return;
     }
+    this.startSource(0, this.buffer.duration, null);
+  },
+
+  playSlice(start) {
+    const range = this.rangeForStart(start);
+    if (!range) {
+      return;
+    }
+    Nts.stopRadio();
+    const rate = this.buffer.sampleRate;
+    this.startSource(
+      range.start / rate,
+      (range.end - range.start) / rate,
+      range
+    );
+  },
+
+  startSource(offset, duration, range) {
     this.stopPlayback();
+    this.playRange = range || null;
     const ctx = this.context();
     ctx.resume();
     const source = ctx.createBufferSource();
@@ -661,12 +1296,13 @@ const Sampler = {
       if (this.source === source) {
         this.source = null;
         this.playing = false;
+        this.playRange = null;
         this.stopPlayhead();
         this.syncTransport();
         this.draw();
       }
     };
-    source.start();
+    source.start(0, offset, duration);
     this.source = source;
     this.startedAt = ctx.currentTime;
     this.playing = true;
@@ -702,6 +1338,7 @@ const Sampler = {
       this.source = null;
     }
     this.playing = false;
+    this.playRange = null;
     this.syncTransport();
     this.draw();
   },
@@ -724,6 +1361,102 @@ samplerDrop.addEventListener("dragleave", (event) => {
   }
 });
 
+let waveClickTimer = null;
+let pinchState = null;
+
+function waveRatio(clientX) {
+  const rect = waveformCanvas.getBoundingClientRect();
+  if (rect.width <= 0) {
+    return 0;
+  }
+  return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+}
+
+waveformCanvas.addEventListener("click", (event) => {
+  if (event.detail > 1) {
+    window.clearTimeout(waveClickTimer);
+    return;
+  }
+  const ratio = waveRatio(event.clientX);
+  window.clearTimeout(waveClickTimer);
+  waveClickTimer = window.setTimeout(() => {
+    Sampler.selectChunkAt(ratio);
+  }, 220);
+});
+
+waveformCanvas.addEventListener("dblclick", (event) => {
+  event.preventDefault();
+  window.clearTimeout(waveClickTimer);
+  Sampler.addTransientAt(waveRatio(event.clientX));
+});
+
+samplerDrop.addEventListener(
+  "wheel",
+  (event) => {
+    if (!Sampler.buffer || samplerDrop.classList.contains("is-live")) {
+      return;
+    }
+    if (event.ctrlKey) {
+      event.preventDefault();
+      const factor = Math.exp(-event.deltaY * 0.01);
+      Sampler.zoomAt(waveRatio(event.clientX), factor);
+      return;
+    }
+    if (Sampler.viewEnd != null) {
+      event.preventDefault();
+      Sampler.panBy(event.deltaX || event.deltaY);
+    }
+  },
+  { passive: false }
+);
+
+function pinchDistance(touches) {
+  return Math.hypot(
+    touches[0].clientX - touches[1].clientX,
+    touches[0].clientY - touches[1].clientY
+  );
+}
+
+samplerDrop.addEventListener(
+  "touchstart",
+  (event) => {
+    if (event.touches.length === 2) {
+      window.clearTimeout(waveClickTimer);
+      pinchState = {
+        distance: pinchDistance(event.touches),
+      };
+    }
+  },
+  { passive: true }
+);
+
+samplerDrop.addEventListener(
+  "touchmove",
+  (event) => {
+    if (!pinchState || event.touches.length !== 2) {
+      return;
+    }
+    event.preventDefault();
+    const distance = pinchDistance(event.touches);
+    if (pinchState.distance > 0) {
+      const midX = (event.touches[0].clientX + event.touches[1].clientX) / 2;
+      Sampler.zoomAt(waveRatio(midX), distance / pinchState.distance);
+    }
+    pinchState.distance = distance;
+  },
+  { passive: false }
+);
+
+samplerDrop.addEventListener("touchend", (event) => {
+  if (event.touches.length < 2) {
+    pinchState = null;
+  }
+});
+
+samplerDrop.addEventListener("touchcancel", () => {
+  pinchState = null;
+});
+
 samplerDrop.addEventListener("drop", (event) => {
   event.preventDefault();
   samplerDrop.classList.remove("is-dragover");
@@ -743,6 +1476,7 @@ new ResizeObserver(() => {
   if (!Sampler.liveRaf) {
     Sampler.draw();
   }
+  Sampler.syncChunkButtons();
 }).observe(samplerDrop);
 Sampler.draw();
 
@@ -1045,17 +1779,20 @@ document.querySelectorAll(".nts-channel").forEach((button) => {
 
 const audioList = document.getElementById("audioList");
 const audioEmpty = document.getElementById("audioEmpty");
+const confirmModal = document.getElementById("confirmModal");
+const confirmMessage = document.getElementById("confirmMessage");
 
 const Library = {
   items: [],
   selectedId: null,
   nextId: 1,
+  pendingRemoveId: null,
 
   add({ buffer, name, peaks, duration }) {
     const item = {
       id: String(this.nextId),
       buffer,
-      name,
+      name: `Take ${this.nextId} - ${name}`,
       peaks,
       duration,
     };
@@ -1063,7 +1800,54 @@ const Library = {
     this.items.unshift(item);
     this.selectedId = item.id;
     this.render();
+    this.persist(item);
     return item;
+  },
+
+  persist(item) {
+    if (!window.daw?.library || !item.buffer) {
+      return;
+    }
+    window.daw.library.save({
+      id: item.id,
+      name: item.name,
+      duration: item.duration,
+      wav: new Uint8Array(encodeWav(item.buffer)),
+    });
+  },
+
+  forget(id) {
+    window.daw?.library?.remove(id);
+  },
+
+  async restore() {
+    if (!window.daw?.library) {
+      return;
+    }
+    const data = await window.daw.library.loadAll();
+    this.nextId = Math.max(1, Number(data.nextId) || 1);
+    for (const entry of data.items) {
+      try {
+        const bytes = entry.wav.buffer.slice(
+          entry.wav.byteOffset,
+          entry.wav.byteOffset + entry.wav.byteLength
+        );
+        const buffer = await Sampler.context().decodeAudioData(bytes);
+        this.items.push({
+          id: String(entry.id),
+          buffer,
+          name: entry.name,
+          peaks: null,
+          duration: entry.duration || buffer.duration,
+        });
+      } catch {
+        // Skip a take that no longer decodes.
+      }
+    }
+    this.render();
+    if (this.items[0]) {
+      this.select(this.items[0].id);
+    }
   },
 
   select(id) {
@@ -1075,10 +1859,60 @@ const Library = {
     Sampler.stopPlayback();
     Sampler.buffer = item.buffer;
     Sampler.sampleName = item.name;
-    Sampler.previewPeaks = item.peaks;
+    Sampler.previewPeaks = item.buffer ? null : item.peaks;
+    Sampler.cachedPeaks = null;
     Sampler.preferSample = true;
     samplerTime.textContent = formatSeconds(item.duration);
     Sampler.showRecorded();
+    this.render();
+  },
+
+  askRemove(id) {
+    const item = this.items.find((entry) => entry.id === id);
+    if (!item) {
+      return;
+    }
+    this.pendingRemoveId = id;
+    confirmMessage.textContent = `Remove ${item.name}?`;
+    confirmModal.showModal();
+  },
+
+  cancelRemove() {
+    this.pendingRemoveId = null;
+    if (confirmModal.open) {
+      confirmModal.close();
+    }
+  },
+
+  confirmRemove() {
+    const id = this.pendingRemoveId;
+    this.pendingRemoveId = null;
+    if (confirmModal.open) {
+      confirmModal.close();
+    }
+    if (id) {
+      this.remove(id);
+    }
+  },
+
+  remove(id) {
+    const index = this.items.findIndex((entry) => entry.id === id);
+    if (index === -1) {
+      return;
+    }
+    const [removed] = this.items.splice(index, 1);
+    this.forget(id);
+    if (this.selectedId !== id && Sampler.buffer !== removed.buffer) {
+      this.render();
+      return;
+    }
+    const next = this.items[index] || this.items[index - 1];
+    if (next) {
+      this.select(next.id);
+      return;
+    }
+    this.selectedId = null;
+    Sampler.clear("Drop an audio file");
     this.render();
   },
 
@@ -1100,12 +1934,32 @@ const Library = {
       const time = document.createElement("span");
       time.className = "audio-item-time";
       time.textContent = formatSeconds(item.duration);
-      row.append(title, time);
+      const bin = document.createElement("button");
+      bin.type = "button";
+      bin.className = "audio-item-remove";
+      bin.setAttribute("aria-label", `Remove ${item.name}`);
+      bin.innerHTML =
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4l.5 1.5H14v1.5H2V3.5h3.5L6 2zm1 4.5V12h1.5V6.5H7zm2.5 0V12H11V6.5h-1.5zM4.5 6.5H6V12H4.5V6.5zM3 13.5h10V5H3v8.5z"/></svg>';
+      bin.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.askRemove(item.id);
+      });
+      row.append(title, time, bin);
       row.addEventListener("click", () => this.select(item.id));
       audioList.append(row);
     });
   },
 };
+
+document.getElementById("confirmCancel").addEventListener("click", () => {
+  Library.cancelRemove();
+});
+document.getElementById("confirmOk").addEventListener("click", () => {
+  Library.confirmRemove();
+});
+confirmModal.addEventListener("cancel", () => {
+  Library.pendingRemoveId = null;
+});
 
 const Rack = {
   tab: "nts",
@@ -1134,8 +1988,14 @@ document.getElementById("samplePlay").addEventListener("click", () => {
 document.getElementById("sampleStop").addEventListener("click", () => {
   Sampler.stopPlayback();
 });
+document
+  .getElementById("sliceSensitivity")
+  .addEventListener("input", (event) => {
+    Sampler.setTransientStep(event.target.value);
+  });
 
 Nts.syncUi();
 Nts.refreshShows();
 setInterval(() => Nts.refreshShows(), 60000);
 Sampler.syncTransport();
+Library.restore();
