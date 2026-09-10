@@ -246,6 +246,11 @@
                 disabled
               />
             </label>
+            <div class="pack-actions">
+              <button id="packSave" type="button">Save</button>
+              <button id="packLoad" type="button">Load</button>
+              <button id="packReset" type="button">Reset</button>
+            </div>
             <p class="tab-copy" id="sliceStatus"></p>
           </div>
           <audio id="ntsAudio" crossorigin="anonymous"></audio>
@@ -265,6 +270,40 @@
         </div>
       </div>
     </section>
+    <dialog id="packSaveModal" class="confirm-modal">
+      <p>Save pack</p>
+      <input
+        id="packNameInput"
+        type="text"
+        maxlength="60"
+        placeholder="Pack name"
+      />
+      <div class="confirm-actions">
+        <button type="button" id="packSaveCancel">Cancel</button>
+        <button type="button" id="packSaveOk">Save</button>
+      </div>
+    </dialog>
+    <dialog id="packLoadModal" class="confirm-modal">
+      <p>Load pack</p>
+      <ul class="pack-list" id="packList"></ul>
+      <div class="confirm-actions">
+        <button type="button" id="packLoadClose">Close</button>
+      </div>
+    </dialog>
+    <dialog id="packResetModal" class="confirm-modal">
+      <p>Clear all letter assignments?</p>
+      <div class="confirm-actions">
+        <button type="button" id="packResetCancel">Cancel</button>
+        <button type="button" id="packResetOk">Reset</button>
+      </div>
+    </dialog>
+    <dialog id="packDeleteModal" class="confirm-modal">
+      <p id="packDeleteMessage">Remove this pack?</p>
+      <div class="confirm-actions">
+        <button type="button" id="packDeleteCancel">Cancel</button>
+        <button type="button" id="packDeleteOk">Remove</button>
+      </div>
+    </dialog>
     <dialog id="confirmModal" class="confirm-modal">
       <p id="confirmMessage">Remove this take?</p>
       <div class="confirm-actions">

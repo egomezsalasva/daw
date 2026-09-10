@@ -264,14 +264,69 @@ body {
   background: #353535;
 }
 
-.confirm-actions #confirmOk {
+.confirm-actions #confirmOk,
+.confirm-actions #packDeleteOk,
+.confirm-actions #packResetOk {
   background: #3a1816;
   border-color: #e85d4c;
   color: #f2d2ce;
 }
 
-.confirm-actions #confirmOk:hover {
+.confirm-actions #confirmOk:hover,
+.confirm-actions #packDeleteOk:hover,
+.confirm-actions #packResetOk:hover {
   background: #4a201c;
+}
+
+.confirm-modal input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  margin: 0 0 14px;
+  padding: 0 8px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.confirm-modal input:focus {
+  outline: none;
+  border-color: #5a5a5a;
+}
+
+.pack-list {
+  max-height: 220px;
+  margin: 0 0 14px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pack-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: #c8c8c8;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pack-list li:hover {
+  background: #2a2a2a;
+}
+
+.pack-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nts-channels,
@@ -307,6 +362,28 @@ body {
 
 .nts-controls button {
   width: 28px;
+}
+
+.pack-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pack-actions button {
+  flex: 1;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.pack-actions button:hover {
+  background: #353535;
 }
 
 .nts-controls button svg {
@@ -766,18 +843,19 @@ body.is-resizing-track .track-lane {
   color: #8a8a8a;
 }
 
-.pitch-key.is-root {
-  background: #3a3a28;
-  border-color: #8a7a3a;
-  color: #e8d57a;
+.pitch-key.is-playing {
+  background: #243324;
+  border-color: #4a7a4a;
+  box-shadow: none;
+  color: #d8f0d0;
 }
 
 .pitch-key:hover {
   background: #353535;
 }
 
-.pitch-key.is-root:hover {
-  background: #4a4a30;
+.pitch-key.is-playing:hover {
+  background: #2c3c2c;
 }
 
 .sampler-drop.has-sample:not(.is-live) canvas.is-over-marker,

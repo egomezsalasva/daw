@@ -565,6 +565,7 @@ const Sampler = {
   },
 
   loadBuffer(buffer, name, duration) {
+    Library.stash();
     this.buffer = buffer;
     this.sampleName = name;
     this.preferSample = true;
@@ -604,6 +605,58 @@ const Sampler = {
     this.syncTransport();
     this.splitOnTransients();
     this.draw();
+    Library.applyCurrent();
+  },
+
+  exportMap() {
+    return {
+      transientStep: this.transientStep,
+      manualTransients: this.manualTransients.slice(),
+      suppressedTransients: this.suppressedTransients.slice(),
+      chunkKeys: { ...this.chunkKeys },
+      pitchKeys: Object.fromEntries(
+        Object.entries(this.pitchKeys).map(([letter, binding]) => [
+          letter,
+          {
+            start: Number(binding.start),
+            semitone: Number(binding.semitone),
+          },
+        ])
+      ),
+    };
+  },
+
+  applyMap(map) {
+    if (!map) {
+      return;
+    }
+    this.transientStep = Math.min(
+      3,
+      Math.max(1, Number(map.transientStep) || 1)
+    );
+    this.manualTransients = Array.isArray(map.manualTransients)
+      ? map.manualTransients.map(Number)
+      : [];
+    this.suppressedTransients = Array.isArray(map.suppressedTransients)
+      ? map.suppressedTransients.map(Number)
+      : [];
+    this.chunkKeys = { ...(map.chunkKeys || {}) };
+    this.pitchKeys = {};
+    Object.entries(map.pitchKeys || {}).forEach(([letter, binding]) => {
+      if (letter && binding) {
+        this.pitchKeys[letter] = {
+          start: Number(binding.start),
+          semitone: Number(binding.semitone),
+        };
+      }
+    });
+    this.splitOnTransients();
+    this.syncPitchKeys();
+    this.draw();
+  },
+
+  storeMap() {
+    Library.stash();
   },
 
   splitOnTransients() {
@@ -660,7 +713,12 @@ const Sampler = {
   setTransientStep(step) {
     this.transientStep = Math.min(3, Math.max(1, Number(step) || 1));
     this.splitOnTransients();
+    if (Library.selectedId) {
+      Pack.refreshEnds(Library.selectedId);
+      this.pullFromPack();
+    }
     this.draw();
+    this.storeMap();
   },
 
   resetView() {
@@ -772,6 +830,7 @@ const Sampler = {
     this.selectedChunk = sample;
     this.syncSlices();
     this.draw();
+    this.storeMap();
   },
 
   hitTransientAt(clientX) {
@@ -867,20 +926,15 @@ const Sampler = {
     this.suppressedTransients = this.suppressedTransients.filter(
       (sample) => sample !== current
     );
-    if (this.chunkKeys[from]) {
-      this.chunkKeys[current] = this.chunkKeys[from];
-      delete this.chunkKeys[from];
-    }
-    Object.keys(this.pitchKeys).forEach((letter) => {
-      if (this.pitchKeys[letter].start === from) {
-        this.pitchKeys[letter].start = current;
-      }
-    });
     if (this.selectedChunk === from) {
       this.selectedChunk = current;
     }
     this.splitOnTransients();
+    if (Library.selectedId) {
+      Pack.relocate(Library.selectedId, from, current);
+    }
     this.draw();
+    this.storeMap();
     return true;
   },
 
@@ -1120,6 +1174,33 @@ const Sampler = {
     return ranges;
   },
 
+  rangesFromMap(buffer, map) {
+    if (!buffer) {
+      return [];
+    }
+    const skipped = new Set((map?.suppressedTransients || []).map(Number));
+    const starts = new Set([0]);
+    filterTransients(
+      findTransientCandidates(buffer),
+      Math.min(3, Math.max(1, Number(map?.transientStep) || 1))
+    ).forEach((sample) => {
+      if (!skipped.has(sample) && sample > 0) {
+        starts.add(sample);
+      }
+    });
+    (map?.manualTransients || []).forEach((sample) => {
+      const value = Number(sample);
+      if (value > 0) {
+        starts.add(value);
+      }
+    });
+    const list = [...starts].sort((left, right) => left - right);
+    return list.map((start, index) => ({
+      start,
+      end: index + 1 < list.length ? list[index + 1] : buffer.length,
+    }));
+  },
+
   rangeForStart(start) {
     return this.sliceRanges().find((range) => range.start === start) || null;
   },
@@ -1177,13 +1258,62 @@ const Sampler = {
       .sort((left, right) => left.semitone - right.semitone);
   },
 
-  handleLetter(letter, repeat) {
+  pullFromPack() {
+    const takeId = Library.selectedId;
+    this.chunkKeys = {};
+    this.pitchKeys = {};
+    if (!takeId) {
+      this.syncSlices();
+      this.syncPitchKeys();
+      this.draw();
+      return;
+    }
+    Object.entries(Pack.keys).forEach(([letter, binding]) => {
+      if (binding.takeId !== takeId) {
+        return;
+      }
+      if (binding.pitched) {
+        this.pitchKeys[letter] = {
+          start: binding.start,
+          semitone: binding.semitone,
+        };
+      } else {
+        this.chunkKeys[binding.start] = letter;
+      }
+    });
+    this.syncSlices();
+    this.syncPitchKeys();
+    this.draw();
+  },
+
+  recallLetter(binding) {
+    const takeId = String(binding.takeId || "");
+    if (takeId && takeId !== String(Library.selectedId || "")) {
+      Library.select(takeId);
+    }
     if (!this.buffer) {
+      return;
+    }
+    this.selectedChunk = binding.start;
+    this.selectedPitch = null;
+    this.syncSlices();
+    this.syncPitchKeys();
+    this.playSlice(
+      binding.start,
+      binding.semitone || 0,
+      Boolean(binding.pitched)
+    );
+  },
+
+  handleLetter(letter, repeat) {
+    const binding = Pack.get(letter);
+    if (binding) {
+      this.recallLetter(binding);
       return;
     }
     const assignedPitch = this.pitchBindingForKey(letter);
     if (assignedPitch) {
-      this.playSlice(assignedPitch.start, assignedPitch.semitone);
+      this.playSlice(assignedPitch.start, assignedPitch.semitone, true);
       return;
     }
     const assignedChunk = this.startForKey(letter);
@@ -1191,33 +1321,56 @@ const Sampler = {
       this.playSlice(assignedChunk);
       return;
     }
-    if (repeat) {
+    if (repeat || !this.buffer) {
       return;
     }
+    const range =
+      this.selectedChunk === null
+        ? null
+        : this.rangeForStart(this.selectedChunk);
+    if (!range) {
+      return;
+    }
+    const takeId =
+      Library.selectedId ||
+      Library.items.find((entry) => entry.buffer === this.buffer)?.id;
+    const pitched = this.selectedPitch !== null;
+    const semitone = pitched ? this.selectedPitch : 0;
     if (
-      this.selectedChunk !== null &&
-      this.selectedPitch !== null &&
-      !this.pitchLetterFor(this.selectedChunk, this.selectedPitch)
+      (takeId && Pack.letterFor(takeId, range.start, semitone, pitched)) ||
+      (!pitched && this.chunkKeys[range.start]) ||
+      (pitched && this.pitchLetterFor(range.start, semitone))
     ) {
-      this.pitchKeys[letter] = {
-        start: this.selectedChunk,
-        semitone: this.selectedPitch,
-      };
-      this.selectedPitch = null;
-      this.syncPitchKeys();
       return;
     }
-    if (this.selectedChunk !== null && !this.chunkKeys[this.selectedChunk]) {
-      this.chunkKeys[this.selectedChunk] = letter;
+    if (takeId) {
+      Pack.assign(letter, {
+        takeId,
+        start: range.start,
+        end: range.end,
+        semitone,
+        pitched,
+      });
+    } else if (pitched) {
+      this.pitchKeys[letter] = { start: range.start, semitone };
+    } else {
+      this.chunkKeys[range.start] = letter;
       this.syncSlices();
       this.draw();
     }
+    if (pitched) {
+      this.selectedPitch = null;
+      this.syncPitchKeys();
+    }
+    this.playSlice(range.start, semitone, pitched);
+    this.storeMap();
   },
 
   clearChunkKey(start) {
-    delete this.chunkKeys[start];
-    this.syncSlices();
-    this.draw();
+    if (Library.selectedId) {
+      Pack.remove(Library.selectedId, start, 0, false);
+    }
+    this.storeMap();
   },
 
   syncChunkButtons() {
@@ -1302,28 +1455,37 @@ const Sampler = {
         this.dragTransient && this.selectedChunk === this.dragTransient.from
           ? this.dragTransient.current
           : this.selectedChunk;
-      if (selected === range.start) {
-        waveformCtx.fillStyle = "rgba(232, 210, 120, 0.2)";
-        waveformCtx.fillRect(x, 0, chunkWidth, height);
-      }
       const origin =
         this.dragTransient && range.start === this.dragTransient.current
           ? this.dragTransient.from
           : range.start;
+      const playingHere =
+        this.playing &&
+        this.playBinding &&
+        this.playBinding.takeId === Library.selectedId &&
+        (this.playBinding.start === origin ||
+          this.playBinding.start === range.start);
+      if (selected === range.start) {
+        waveformCtx.fillStyle = "rgba(232, 210, 120, 0.2)";
+        waveformCtx.fillRect(x, 0, chunkWidth, height);
+      }
+      if (playingHere) {
+        waveformCtx.fillStyle = "rgba(74, 122, 74, 0.4)";
+        waveformCtx.fillRect(x, 0, chunkWidth, height);
+      }
       const key = this.chunkKeys[origin] || this.chunkKeys[range.start];
       const pitches = this.pitchBindingsFor(origin);
       let textY = 4 * dpr;
       const textX = x + 4 * dpr;
       const line = 13 * dpr;
       waveformCtx.font = `500 ${Math.round(11 * dpr)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-      const playing =
-        this.playing && this.playBinding && this.playBinding.start === origin;
+      const playing = playingHere && this.playBinding.start === origin;
       if (key) {
         this.drawKeyLabel(
           key.toUpperCase(),
           textX,
           textY,
-          playing && this.playBinding.semitone === 0
+          playing && !this.playBinding.pitched
         );
         textY += line;
       }
@@ -1334,7 +1496,9 @@ const Sampler = {
           `${binding.letter.toUpperCase()} (${interval})`,
           textX,
           textY,
-          playing && this.playBinding.semitone === binding.semitone
+          playing &&
+            this.playBinding.pitched &&
+            this.playBinding.semitone === binding.semitone
         );
         textY += line;
       });
@@ -1346,10 +1510,10 @@ const Sampler = {
     if (active) {
       const pad = 2 * dpr;
       const width = waveformCtx.measureText(text).width;
-      waveformCtx.fillStyle = "rgba(232, 210, 120, 0.4)";
+      waveformCtx.fillStyle = "rgba(74, 122, 74, 0.55)";
       waveformCtx.fillRect(x - pad, y - pad, width + pad * 2, 12 * dpr);
     }
-    waveformCtx.fillStyle = active ? "#fff6c8" : "#c8b86a";
+    waveformCtx.fillStyle = active ? "#d8f0d0" : "#c8b86a";
     waveformCtx.fillText(text, x, y);
   },
 
@@ -1375,7 +1539,10 @@ const Sampler = {
   },
 
   drawPlayhead(width, height) {
-    if (!this.playing) {
+    if (!this.playing || !this.buffer) {
+      return;
+    }
+    if (this.playBinding && this.playBinding.takeId !== Library.selectedId) {
       return;
     }
     const sample = this.playbackProgress() * this.buffer.length;
@@ -1499,7 +1666,7 @@ const Sampler = {
     }
     const hasSample = Boolean(this.buffer);
     play.disabled = !hasSample;
-    stop.disabled = !hasSample || !this.playing;
+    stop.disabled = !this.playing;
     play.classList.toggle("is-active", this.playing);
     if (pitch) {
       pitch.disabled = !hasSample;
@@ -1519,18 +1686,68 @@ const Sampler = {
     this.startSource(0, this.buffer.duration, null, 0);
   },
 
-  playSlice(start, semitone = 0) {
-    const range = this.rangeForStart(start);
-    if (!range) {
+  playSlice(start, semitone = 0, pitched = false) {
+    if (!this.buffer) {
       return;
     }
+    const range = this.rangeForStart(start) || {
+      start: Math.max(0, Number(start) || 0),
+      end: this.buffer.length,
+    };
     Nts.stopRadio();
     const rate = this.buffer.sampleRate;
     this.startSource(
       range.start / rate,
       (range.end - range.start) / rate,
       range,
-      semitone
+      semitone,
+      this.buffer,
+      Library.selectedId,
+      pitched
+    );
+  },
+
+  playBinding(item, binding) {
+    if (!item?.buffer) {
+      return false;
+    }
+    const buffer = item.buffer;
+    const rate = buffer.sampleRate;
+    let start = Math.floor(Number(binding.start) || 0);
+    let end = Math.floor(Number(binding.end) || 0);
+    if (end <= start) {
+      const range = this.rangeForItem(item, start);
+      start = range.start;
+      end = range.end;
+    }
+    start = Math.max(0, Math.min(start, buffer.length - 1));
+    end = Math.max(start + 1, Math.min(end, buffer.length));
+    Nts.stopRadio();
+    this.startSource(
+      start / rate,
+      (end - start) / rate,
+      { start, end },
+      Number(binding.semitone) || 0,
+      buffer,
+      String(item.id),
+      Boolean(binding.pitched)
+    );
+    return true;
+  },
+
+  rangeForItem(item, start) {
+    if (!item?.buffer) {
+      return null;
+    }
+    const ranges =
+      item.id === Library.selectedId
+        ? this.sliceRanges()
+        : this.rangesFromMap(item.buffer, item.map);
+    return (
+      ranges.find((range) => range.start === start) || {
+        start,
+        end: item.buffer.length,
+      }
     );
   },
 
@@ -1545,7 +1762,7 @@ const Sampler = {
     if (start === undefined) {
       return;
     }
-    this.playSlice(start, semitone);
+    this.playSlice(start, semitone, true);
   },
 
   selectPitch(semitone) {
@@ -1559,10 +1776,10 @@ const Sampler = {
       return;
     }
     const letter = this.pitchLetterFor(this.selectedChunk, semitone);
-    if (letter) {
-      delete this.pitchKeys[letter];
+    if (letter && Library.selectedId) {
+      Pack.remove(Library.selectedId, this.selectedChunk, semitone, true);
     }
-    this.syncPitchKeys();
+    this.storeMap();
   },
 
   togglePitchKeys() {
@@ -1578,14 +1795,21 @@ const Sampler = {
         this.selectedChunk === null
           ? null
           : this.pitchLetterFor(this.selectedChunk, semitone);
-      button.classList.toggle("is-selected", this.selectedPitch === semitone);
+      const playing =
+        this.pitchOpen &&
+        this.playing &&
+        this.playBinding &&
+        this.playBinding.start !== null &&
+        this.playBinding.semitone === semitone &&
+        this.playBinding.takeId === Library.selectedId;
+      button.classList.toggle(
+        "is-selected",
+        this.selectedPitch === semitone && !playing
+      );
+      button.classList.toggle("is-playing", Boolean(playing));
       button.replaceChildren();
       const label = document.createElement("span");
-      label.textContent = key
-        ? key.toUpperCase()
-        : semitone === 0
-          ? "C"
-          : String(semitone);
+      label.textContent = key ? key.toUpperCase() : String(semitone);
       button.append(label);
       if (key) {
         const clear = document.createElement("span");
@@ -1600,15 +1824,32 @@ const Sampler = {
     });
   },
 
-  startSource(offset, duration, range, semitone = 0) {
+  startSource(
+    offset,
+    duration,
+    range,
+    semitone = 0,
+    buffer = null,
+    takeId = null,
+    pitched = false
+  ) {
+    const playBuffer = buffer || this.buffer;
+    if (!playBuffer) {
+      return;
+    }
     this.stopPlayback();
     this.playRange = range || null;
-    this.playBinding = range ? { start: range.start, semitone } : null;
+    this.playBinding = {
+      start: range ? range.start : null,
+      semitone,
+      takeId: takeId || Library.selectedId,
+      pitched: Boolean(pitched),
+    };
     this.playRate = 2 ** (semitone / 12);
     const ctx = this.context();
     ctx.resume();
     const source = ctx.createBufferSource();
-    source.buffer = this.buffer;
+    source.buffer = playBuffer;
     source.playbackRate.value = this.playRate;
     source.connect(ctx.destination);
     source.onended = () => {
@@ -1620,14 +1861,31 @@ const Sampler = {
         this.playRate = 1;
         this.stopPlayhead();
         this.syncTransport();
+        this.syncPitchKeys();
         this.draw();
       }
     };
-    source.start(0, offset, duration);
+    const maxOffset = Math.max(
+      0,
+      playBuffer.duration - 1 / playBuffer.sampleRate
+    );
+    const safeOffset = Math.min(Math.max(0, Number(offset) || 0), maxOffset);
+    let playDuration =
+      duration > 0 ? duration : playBuffer.duration - safeOffset;
+    playDuration = Math.min(playDuration, playBuffer.duration - safeOffset);
+    if (playDuration <= 0) {
+      return;
+    }
+    try {
+      source.start(0, safeOffset, playDuration);
+    } catch {
+      return;
+    }
     this.source = source;
     this.startedAt = ctx.currentTime;
     this.playing = true;
     this.syncTransport();
+    this.syncPitchKeys();
     this.tickPlayhead();
   },
 
@@ -1663,7 +1921,345 @@ const Sampler = {
     this.playBinding = null;
     this.playRate = 1;
     this.syncTransport();
+    this.syncPitchKeys();
     this.draw();
+  },
+};
+
+const Pack = {
+  name: "",
+  keys: {},
+
+  get(letter) {
+    return this.keys[letter] || null;
+  },
+
+  letterFor(takeId, start, semitone, pitched) {
+    return (
+      Object.keys(this.keys).find((letter) => {
+        const binding = this.keys[letter];
+        return (
+          binding.takeId === String(takeId) &&
+          binding.start === start &&
+          binding.semitone === semitone &&
+          Boolean(binding.pitched) === Boolean(pitched)
+        );
+      }) || null
+    );
+  },
+
+  assign(letter, binding) {
+    this.keys[letter] = {
+      takeId: String(binding.takeId),
+      start: Number(binding.start),
+      end: Number(binding.end),
+      semitone: Number(binding.semitone) || 0,
+      pitched: Boolean(binding.pitched),
+    };
+    Sampler.pullFromPack();
+  },
+
+  importTake(takeId, map, buffer) {
+    const ranges = buffer
+      ? Sampler.rangesFromMap(buffer, map)
+      : Sampler.sliceRanges();
+    const endOf = (start) =>
+      ranges.find((range) => range.start === start)?.end ?? start;
+    Object.entries(map?.chunkKeys || {}).forEach(([start, letter]) => {
+      const key = String(letter || "").toLowerCase();
+      if (!key || key.length !== 1 || this.keys[key]) {
+        return;
+      }
+      const sample = Number(start);
+      this.keys[key] = {
+        takeId: String(takeId),
+        start: sample,
+        end: endOf(sample),
+        semitone: 0,
+        pitched: false,
+      };
+    });
+    Object.entries(map?.pitchKeys || {}).forEach(([letter, binding]) => {
+      const key = String(letter || "").toLowerCase();
+      if (!key || key.length !== 1 || this.keys[key] || !binding) {
+        return;
+      }
+      const sample = Number(binding.start);
+      this.keys[key] = {
+        takeId: String(takeId),
+        start: sample,
+        end: endOf(sample),
+        semitone: Number(binding.semitone) || 0,
+        pitched: true,
+      };
+    });
+  },
+
+  remove(takeId, start, semitone, pitched) {
+    const letter = this.letterFor(takeId, start, semitone, pitched);
+    if (letter) {
+      delete this.keys[letter];
+      Sampler.pullFromPack();
+    }
+  },
+
+  relocate(takeId, from, to) {
+    Object.values(this.keys).forEach((binding) => {
+      if (binding.takeId === String(takeId) && binding.start === from) {
+        binding.start = to;
+      }
+    });
+    this.refreshEnds(takeId);
+    Sampler.pullFromPack();
+  },
+
+  refreshEnds(takeId) {
+    if (Library.selectedId !== String(takeId)) {
+      return;
+    }
+    const ranges = Sampler.sliceRanges();
+    Object.values(this.keys).forEach((binding) => {
+      if (binding.takeId !== String(takeId)) {
+        return;
+      }
+      const range = ranges.find((entry) => entry.start === binding.start);
+      if (range) {
+        binding.end = range.end;
+      }
+    });
+  },
+
+  dropTake(takeId) {
+    const id = String(takeId);
+    Object.keys(this.keys).forEach((letter) => {
+      if (this.keys[letter].takeId === id) {
+        delete this.keys[letter];
+      }
+    });
+  },
+
+  play(letter) {
+    const binding = this.get(letter);
+    if (!binding) {
+      return false;
+    }
+    const item = Library.items.find((entry) => entry.id === binding.takeId);
+    if (!item?.buffer) {
+      return false;
+    }
+    return Sampler.playBinding(item, binding);
+  },
+
+  apply(data) {
+    this.name = data?.name || "";
+    this.keys = {};
+    Object.entries(data?.keys || {}).forEach(([letter, binding]) => {
+      if (letter.length !== 1 || !binding) {
+        return;
+      }
+      this.keys[letter.toLowerCase()] = {
+        takeId: String(binding.takeId),
+        start: Number(binding.start),
+        end: Number(binding.end),
+        semitone: Number(binding.semitone) || 0,
+        pitched: Boolean(binding.pitched) || Number(binding.semitone) !== 0,
+      };
+    });
+    this.applyMaps(data?.maps);
+    const current = Library.items.find(
+      (item) => item.id === Library.selectedId
+    );
+    if (current?.map) {
+      Sampler.applyMap(current.map);
+    }
+    Sampler.pullFromPack();
+  },
+
+  snapshotMaps() {
+    Library.stash();
+    const maps = {};
+    Library.items.forEach((item) => {
+      const map = item.map || {};
+      maps[item.id] = {
+        transientStep: Number(map.transientStep) || 1,
+        manualTransients: Array.isArray(map.manualTransients)
+          ? map.manualTransients.map(Number)
+          : [],
+        suppressedTransients: Array.isArray(map.suppressedTransients)
+          ? map.suppressedTransients.map(Number)
+          : [],
+      };
+    });
+    return maps;
+  },
+
+  applyMaps(maps) {
+    if (!maps || typeof maps !== "object") {
+      return;
+    }
+    Library.items.forEach((item) => {
+      const snap = maps[item.id] || maps[String(item.id)];
+      if (!snap) {
+        return;
+      }
+      item.map = {
+        ...(item.map || {}),
+        transientStep: Math.min(
+          3,
+          Math.max(1, Number(snap.transientStep) || 1)
+        ),
+        manualTransients: Array.isArray(snap.manualTransients)
+          ? snap.manualTransients.map(Number)
+          : [],
+        suppressedTransients: Array.isArray(snap.suppressedTransients)
+          ? snap.suppressedTransients.map(Number)
+          : [],
+      };
+      window.daw?.library?.saveMeta({
+        id: item.id,
+        map: item.map,
+      });
+    });
+  },
+
+  openSave() {
+    const modal = document.getElementById("packSaveModal");
+    const input = document.getElementById("packNameInput");
+    input.value = this.name || "";
+    modal.showModal();
+    input.focus();
+    input.select();
+  },
+
+  async saveNamed() {
+    const modal = document.getElementById("packSaveModal");
+    const input = document.getElementById("packNameInput");
+    const name = input.value.trim();
+    if (!name || !window.daw?.pack) {
+      return;
+    }
+    const saved = await window.daw.pack.save({
+      name,
+      keys: this.keys,
+      maps: this.snapshotMaps(),
+    });
+    if (saved) {
+      this.name = name;
+      modal.close();
+    }
+  },
+
+  closeSave() {
+    document.getElementById("packSaveModal").close();
+  },
+
+  pendingRemoveName: null,
+
+  async openLoader() {
+    if (!window.daw?.pack) {
+      return;
+    }
+    const names = await window.daw.pack.list();
+    const list = document.getElementById("packList");
+    const modal = document.getElementById("packLoadModal");
+    list.replaceChildren();
+    if (names.length === 0) {
+      const empty = document.createElement("li");
+      empty.textContent = "No saved packs";
+      empty.style.cursor = "default";
+      list.append(empty);
+    }
+    names.forEach((name) => {
+      const row = document.createElement("li");
+      const title = document.createElement("span");
+      title.className = "pack-list-name";
+      title.textContent = name;
+      const bin = document.createElement("button");
+      bin.type = "button";
+      bin.className = "audio-item-remove";
+      bin.setAttribute("aria-label", `Remove ${name}`);
+      bin.innerHTML =
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4l.5 1.5H14v1.5H2V3.5h3.5L6 2zm1 4.5V12h1.5V6.5H7zm2.5 0V12H11V6.5h-1.5zM4.5 6.5H6V12H4.5V6.5zM3 13.5h10V5H3v8.5z"/></svg>';
+      bin.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.askRemove(name);
+      });
+      row.append(title, bin);
+      row.addEventListener("click", async () => {
+        const data = await window.daw.pack.load(name);
+        if (data) {
+          this.apply(data);
+        }
+        modal.close();
+      });
+      list.append(row);
+    });
+    if (!modal.open) {
+      modal.showModal();
+    }
+  },
+
+  askRemove(name) {
+    this.pendingRemoveName = name;
+    document.getElementById("packDeleteMessage").textContent =
+      `Remove ${name}?`;
+    document.getElementById("packDeleteModal").showModal();
+  },
+
+  cancelRemove() {
+    this.pendingRemoveName = null;
+    const modal = document.getElementById("packDeleteModal");
+    if (modal.open) {
+      modal.close();
+    }
+  },
+
+  async confirmRemove() {
+    const name = this.pendingRemoveName;
+    this.pendingRemoveName = null;
+    const modal = document.getElementById("packDeleteModal");
+    if (modal.open) {
+      modal.close();
+    }
+    if (!name || !window.daw?.pack) {
+      return;
+    }
+    await window.daw.pack.remove(name);
+    if (this.name === name) {
+      this.name = "";
+    }
+    await this.openLoader();
+  },
+
+  askReset() {
+    document.getElementById("packResetModal").showModal();
+  },
+
+  closeReset() {
+    const modal = document.getElementById("packResetModal");
+    if (modal.open) {
+      modal.close();
+    }
+  },
+
+  reset() {
+    this.closeReset();
+    this.keys = {};
+    this.name = "";
+    Sampler.selectedPitch = null;
+    Library.items.forEach((item) => {
+      if (!item.map) {
+        return;
+      }
+      item.map.chunkKeys = {};
+      item.map.pitchKeys = {};
+      window.daw?.library?.saveMeta({
+        id: item.id,
+        map: item.map,
+      });
+    });
+    Sampler.pullFromPack();
+    Sampler.storeMap();
   },
 };
 
@@ -1695,13 +2291,10 @@ function buildPitchKeys() {
     if (note.includes("#")) {
       button.classList.add("is-sharp");
     }
-    if (semitone === 0) {
-      button.classList.add("is-root");
-    }
     button.dataset.semitone = String(semitone);
-    button.textContent = semitone === 0 ? "C" : String(semitone);
+    button.textContent = String(semitone);
     button.title =
-      semitone === 0 ? "C · original" : `${note} · ${semitone} semitones`;
+      semitone === 0 ? "0 · original" : `${note} · ${semitone} semitones`;
     button.addEventListener("mousedown", (event) => event.preventDefault());
     button.addEventListener("click", () => Sampler.selectPitch(semitone));
     root.append(button);
@@ -2209,6 +2802,13 @@ const Library = {
       name: `Take ${this.nextId} - ${name}`,
       peaks,
       duration,
+      map: {
+        transientStep: 1,
+        manualTransients: [],
+        suppressedTransients: [],
+        chunkKeys: {},
+        pitchKeys: {},
+      },
     };
     this.nextId += 1;
     this.items.unshift(item);
@@ -2216,6 +2816,26 @@ const Library = {
     this.render();
     this.persist(item);
     return item;
+  },
+
+  stash() {
+    const item = this.items.find((entry) => entry.id === this.selectedId);
+    if (!item || !Sampler.buffer || Sampler.buffer !== item.buffer) {
+      return;
+    }
+    item.map = Sampler.exportMap();
+    window.daw?.library?.saveMeta({
+      id: item.id,
+      map: item.map,
+    });
+  },
+
+  applyCurrent() {
+    const item = this.items.find((entry) => entry.id === this.selectedId);
+    if (item?.map) {
+      Sampler.applyMap(item.map);
+    }
+    Sampler.pullFromPack();
   },
 
   persist(item) {
@@ -2253,12 +2873,18 @@ const Library = {
           name: entry.name,
           peaks: null,
           duration: entry.duration || buffer.duration,
+          map: entry.map || {},
         });
       } catch {
         // Skip a take that no longer decodes.
       }
     }
     this.render();
+    this.items.forEach((item) => {
+      if (item.map) {
+        Pack.importTake(item.id, item.map, item.buffer);
+      }
+    });
     if (this.items[0]) {
       this.select(this.items[0].id);
     }
@@ -2269,6 +2895,10 @@ const Library = {
     if (!item) {
       return;
     }
+    if (this.selectedId === id && Sampler.buffer === item.buffer) {
+      return;
+    }
+    this.stash();
     this.selectedId = id;
     Sampler.stopPlayback();
     Sampler.buffer = item.buffer;
@@ -2315,6 +2945,10 @@ const Library = {
       return;
     }
     const [removed] = this.items.splice(index, 1);
+    Pack.dropTake(id);
+    if (Sampler.playBinding?.takeId === String(id)) {
+      Sampler.stopPlayback();
+    }
     this.forget(id);
     if (this.selectedId !== id && Sampler.buffer !== removed.buffer) {
       this.render();
@@ -2404,6 +3038,47 @@ document.getElementById("sampleStop").addEventListener("click", () => {
 });
 document.getElementById("pitchToggle").addEventListener("click", () => {
   Sampler.togglePitchKeys();
+});
+document.getElementById("packSave").addEventListener("click", () => {
+  Pack.openSave();
+});
+document.getElementById("packLoad").addEventListener("click", () => {
+  Pack.openLoader();
+});
+document.getElementById("packReset").addEventListener("click", () => {
+  Pack.askReset();
+});
+document.getElementById("packResetCancel").addEventListener("click", () => {
+  Pack.closeReset();
+});
+document.getElementById("packResetOk").addEventListener("click", () => {
+  Pack.reset();
+});
+document.getElementById("packSaveOk").addEventListener("click", () => {
+  Pack.saveNamed();
+});
+document.getElementById("packSaveCancel").addEventListener("click", () => {
+  Pack.closeSave();
+});
+document
+  .getElementById("packNameInput")
+  .addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      Pack.saveNamed();
+    }
+  });
+document.getElementById("packLoadClose").addEventListener("click", () => {
+  document.getElementById("packLoadModal").close();
+});
+document.getElementById("packDeleteCancel").addEventListener("click", () => {
+  Pack.cancelRemove();
+});
+document.getElementById("packDeleteOk").addEventListener("click", () => {
+  Pack.confirmRemove();
+});
+document.getElementById("packDeleteModal").addEventListener("cancel", () => {
+  Pack.pendingRemoveName = null;
 });
 buildPitchKeys();
 Sampler.syncPitchKeys();
