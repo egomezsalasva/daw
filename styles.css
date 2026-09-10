@@ -81,18 +81,51 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 168px;
+  width: 200px;
   flex-shrink: 0;
-  padding: 10px 12px;
+  padding: 10px 10px;
   border-right: 1px solid #2a2a2a;
   background: #181818;
 }
 
-.nts-label {
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.rack-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.rack-tab {
+  flex: 1;
+  height: 24px;
+  padding: 0 2px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: transparent;
   color: #8a8a8a;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.rack-tab.is-active {
+  background: #2a2a2a;
+  color: #e8e8e8;
+}
+
+.rack-tab:hover:not(.is-active) {
+  background: #222;
+}
+
+.tab-panel {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.tab-panel.is-open {
+  display: flex;
 }
 
 .nts-channels,
@@ -164,7 +197,8 @@ body {
   display: block;
 }
 
-.nts-controls #ntsPlay.is-active {
+.nts-controls #ntsPlay.is-active,
+.sampler-transport #samplePlay.is-active {
   background: #243324;
   border-color: #4a7a4a;
 }
@@ -436,6 +470,7 @@ body.is-resizing-track .track-lane {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   padding: 6px 12px 0;
   font-size: 11px;
   letter-spacing: 0.04em;
@@ -444,9 +479,31 @@ body.is-resizing-track .track-lane {
 }
 
 .sampler-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   text-transform: none;
   letter-spacing: 0;
   color: #c8c8c8;
+}
+
+.sampler-time {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #c8c8c8;
+}
+
+.sampler-rec-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e85d4c;
+  animation: nts-record-pulse 1s ease-in-out infinite;
 }
 
 .sampler-drop {
@@ -482,6 +539,18 @@ body.is-resizing-track .track-lane {
 }
 
 .sampler-drop.has-sample .sampler-hint,
-.sampler-drop.is-live .sampler-hint {
+.sampler-drop.is-live .sampler-hint,
+.sampler-drop.is-recording .sampler-hint {
   display: none;
+}
+
+.sampler-drop.is-live {
+  border-style: solid;
+  border-color: #2a2a2a;
+  background: #0d0d0d;
+}
+
+.sampler-drop.is-recording {
+  border-style: solid;
+  border-color: #e85d4c;
 }

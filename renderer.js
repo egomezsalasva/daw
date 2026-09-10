@@ -319,16 +319,37 @@ const AUDIO_NAME = /\.(wav|mp3|ogg|flac|aiff|aif|m4a|aac|webm)$/i;
 const samplerDrop = document.getElementById("samplerDrop");
 const samplerHint = document.getElementById("samplerHint");
 const samplerName = document.getElementById("samplerName");
+const samplerTime = document.getElementById("samplerTime");
+const samplerRecDot = document.getElementById("samplerRecDot");
+
+function formatSeconds(total) {
+  const seconds = Math.max(0, Math.floor(total));
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  if (minutes === 0) {
+    return `${remainder}s`;
+  }
+  return `${minutes}:${String(remainder).padStart(2, "0")}`;
+}
 const waveformCanvas = document.getElementById("waveform");
 const waveformCtx = waveformCanvas.getContext("2d");
 
 const Sampler = {
   audioCtx: null,
   buffer: null,
+  sampleName: "",
   analyser: null,
+  elementSource: null,
   liveSource: null,
   liveData: null,
   liveRaf: null,
+  preferSample: false,
+  previewSamples: null,
+  previewPeaks: null,
+  source: null,
+  playing: false,
+  startedAt: 0,
+  playRaf: null,
 
   context() {
     if (!this.audioCtx) {
@@ -341,29 +362,94 @@ const Sampler = {
     return file.type.startsWith("audio/") || AUDIO_NAME.test(file.name);
   },
 
-  loadBuffer(buffer, name) {
+  loadBuffer(buffer, name, duration) {
     this.buffer = buffer;
-    samplerName.textContent = name;
-    samplerHint.textContent = "Drop an audio file";
-    samplerDrop.classList.add("has-sample");
-    if (!this.analyser) {
-      this.draw();
+    this.sampleName = name;
+    this.preferSample = true;
+    this.previewSamples = null;
+    const length = duration ?? buffer.duration;
+    samplerTime.textContent = formatSeconds(length);
+    Library.add({
+      buffer,
+      name,
+      peaks: this.previewPeaks ? this.previewPeaks.slice() : null,
+      duration: length,
+    });
+    this.showRecorded();
+  },
+
+  showRecorded() {
+    if (this.liveRaf !== null) {
+      cancelAnimationFrame(this.liveRaf);
+      this.liveRaf = null;
     }
+    samplerDrop.classList.remove("is-live", "is-recording");
+    samplerDrop.classList.add("has-sample");
+    samplerName.textContent = this.sampleName;
+    if (!samplerTime.textContent) {
+      samplerTime.textContent = this.buffer
+        ? formatSeconds(this.buffer.duration)
+        : "";
+    }
+    samplerHint.textContent = "Drop an audio file";
+    const status = document.getElementById("sampleStatus");
+    if (status) {
+      status.textContent = this.sampleName;
+    }
+    this.syncTransport();
+    this.draw();
+  },
+
+  beginCapture() {
+    this.stopPlayback();
+    this.preferSample = false;
+    this.previewSamples = [];
+    this.previewPeaks = [];
   },
 
   clear(message) {
     this.buffer = null;
-    samplerName.textContent = "";
-    samplerDrop.classList.remove("has-sample");
+    this.sampleName = "";
+    this.preferSample = false;
+    this.previewSamples = null;
+    this.previewPeaks = null;
+    if (!samplerDrop.classList.contains("is-live")) {
+      samplerName.textContent = "";
+    }
+    samplerTime.textContent = "";
+    samplerRecDot.hidden = true;
+    samplerDrop.classList.remove("has-sample", "is-recording");
     samplerHint.textContent = message;
+    const status = document.getElementById("sampleStatus");
+    if (status) {
+      status.textContent = "No recording yet";
+    }
+    this.stopPlayback();
+    this.syncTransport();
     this.draw();
   },
 
-  async loadBytes(bytes, name) {
+  bufferFromPreview() {
+    const samples = this.previewSamples;
+    if (!samples || samples.length === 0) {
+      return null;
+    }
+    const ctx = this.context();
+    const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
+    buffer.getChannelData(0).set(Float32Array.from(samples));
+    return buffer;
+  },
+
+  async loadBytes(bytes, name, duration) {
     try {
       const buffer = await this.context().decodeAudioData(bytes.slice(0));
-      this.loadBuffer(buffer, name);
+      this.loadBuffer(buffer, name, duration);
     } catch {
+      const preview = this.bufferFromPreview();
+      if (preview) {
+        this.loadBuffer(preview, name, duration);
+        return;
+      }
       this.clear("Could not read that file");
     }
   },
@@ -394,6 +480,12 @@ const Sampler = {
     const { width, height } = waveformCanvas;
     waveformCtx.clearRect(0, 0, width, height);
 
+    if (this.previewPeaks && this.previewPeaks.length > 0) {
+      this.drawPeaks(this.previewPeaks, width, height);
+      this.drawPlayhead(width, height);
+      return;
+    }
+
     if (!this.buffer) {
       return;
     }
@@ -401,8 +493,7 @@ const Sampler = {
     const peaks = this.buffer.getChannelData(0);
     const mid = height / 2;
     const step = peaks.length / width;
-    waveformCtx.fillStyle = "#c45a4c";
-
+    const columns = [];
     for (let x = 0; x < width; x += 1) {
       const start = Math.floor(x * step);
       const end = Math.max(start + 1, Math.floor((x + 1) * step));
@@ -417,26 +508,77 @@ const Sampler = {
           max = value;
         }
       }
-      const top = mid + min * mid;
-      const bottom = mid + max * mid;
+      columns.push({ min, max });
+    }
+    this.drawPeaks(columns, width, height);
+    this.drawPlayhead(width, height);
+  },
+
+  drawPeaks(peaks, width, height) {
+    const mid = height / 2;
+    waveformCtx.fillStyle = "#c45a4c";
+    for (let x = 0; x < width; x += 1) {
+      const index = Math.min(
+        peaks.length - 1,
+        Math.floor((x / width) * peaks.length)
+      );
+      const column = peaks[index];
+      const top = mid + column.min * mid;
+      const bottom = mid + column.max * mid;
       waveformCtx.fillRect(x, top, 1, Math.max(1, bottom - top));
     }
   },
 
-  startLive(stream) {
-    this.stopLive(false);
-    try {
-      const ctx = this.context();
-      ctx.resume();
+  playbackProgress() {
+    if (!this.playing || !this.buffer || this.buffer.duration <= 0) {
+      return 0;
+    }
+    const elapsed = this.context().currentTime - this.startedAt;
+    return Math.min(1, Math.max(0, elapsed / this.buffer.duration));
+  },
+
+  drawPlayhead(width, height) {
+    if (!this.playing) {
+      return;
+    }
+    const x = Math.floor(this.playbackProgress() * width);
+    waveformCtx.fillStyle = "#f2f2f2";
+    waveformCtx.fillRect(x, 0, Math.max(2, width / 400), height);
+  },
+
+  connectElement(audioEl) {
+    const ctx = this.context();
+    ctx.resume();
+
+    if (!this.analyser) {
       this.analyser = ctx.createAnalyser();
       this.analyser.fftSize = 2048;
+      this.analyser.smoothingTimeConstant = 0.4;
       this.liveData = new Uint8Array(this.analyser.fftSize);
-      this.liveSource = ctx.createMediaStreamSource(stream);
-      this.liveSource.connect(this.analyser);
-      samplerDrop.classList.add("is-live");
+    }
+
+    if (!this.elementSource) {
+      try {
+        this.elementSource = ctx.createMediaElementSource(audioEl);
+        this.elementSource.connect(this.analyser);
+        this.analyser.connect(ctx.destination);
+      } catch {
+        if (audioEl.captureStream && !this.liveSource) {
+          this.liveSource = ctx.createMediaStreamSource(
+            audioEl.captureStream()
+          );
+          this.liveSource.connect(this.analyser);
+        }
+      }
+    }
+  },
+
+  startLive(audioEl, title) {
+    this.connectElement(audioEl);
+    samplerDrop.classList.add("is-live");
+    samplerName.textContent = title || "Live";
+    if (!this.liveRaf) {
       this.drawLive();
-    } catch {
-      this.stopLive();
     }
   },
 
@@ -445,50 +587,132 @@ const Sampler = {
       cancelAnimationFrame(this.liveRaf);
       this.liveRaf = null;
     }
-    if (this.liveSource) {
-      this.liveSource.disconnect();
-      this.liveSource = null;
-    }
-    this.analyser = null;
-    this.liveData = null;
     samplerDrop.classList.remove("is-live");
+    samplerName.textContent = this.sampleName;
     if (redraw) {
       this.draw();
     }
   },
 
   drawLive() {
-    if (!this.analyser) {
+    if (!this.analyser || !this.liveData) {
       return;
     }
 
     this.sizeCanvas();
     const { width, height } = waveformCanvas;
     this.analyser.getByteTimeDomainData(this.liveData);
-    waveformCtx.clearRect(0, 0, width, height);
-    waveformCtx.strokeStyle = "#c45a4c";
-    waveformCtx.lineWidth = Math.max(1.5, height / 60);
-    waveformCtx.beginPath();
-
-    const slice = width / this.liveData.length;
-    for (let i = 0; i < this.liveData.length; i += 1) {
-      const x = i * slice;
-      const y = (this.liveData[i] / 255) * height;
-      if (i === 0) {
-        waveformCtx.moveTo(x, y);
-      } else {
-        waveformCtx.lineTo(x, y);
+    if (this.previewSamples) {
+      let min = 1;
+      let max = -1;
+      for (let i = 0; i < this.liveData.length; i += 1) {
+        const value = this.liveData[i] / 128 - 1;
+        if (value < min) {
+          min = value;
+        }
+        if (value > max) {
+          max = value;
+        }
+        if (i % 64 === 0) {
+          this.previewSamples.push(value);
+        }
+      }
+      if (this.previewPeaks) {
+        this.previewPeaks.push({ min, max });
       }
     }
+    waveformCtx.clearRect(0, 0, width, height);
+    waveformCtx.fillStyle = "#c45a4c";
 
-    waveformCtx.stroke();
+    const mid = height / 2;
+    for (let x = 0; x < width; x += 1) {
+      const index = Math.floor((x / width) * this.liveData.length);
+      const amplitude = Math.abs(this.liveData[index] / 128 - 1);
+      const bar = Math.max(1, amplitude * mid);
+      waveformCtx.fillRect(x, mid - bar, 1, bar * 2);
+    }
+
     this.liveRaf = requestAnimationFrame(() => this.drawLive());
+  },
+
+  syncTransport() {
+    const play = document.getElementById("samplePlay");
+    const stop = document.getElementById("sampleStop");
+    if (!play || !stop) {
+      return;
+    }
+    const hasSample = Boolean(this.buffer);
+    play.disabled = !hasSample;
+    stop.disabled = !hasSample || !this.playing;
+    play.classList.toggle("is-active", this.playing);
+  },
+
+  playSample() {
+    if (!this.buffer) {
+      return;
+    }
+    this.stopPlayback();
+    const ctx = this.context();
+    ctx.resume();
+    const source = ctx.createBufferSource();
+    source.buffer = this.buffer;
+    source.connect(ctx.destination);
+    source.onended = () => {
+      if (this.source === source) {
+        this.source = null;
+        this.playing = false;
+        this.stopPlayhead();
+        this.syncTransport();
+        this.draw();
+      }
+    };
+    source.start();
+    this.source = source;
+    this.startedAt = ctx.currentTime;
+    this.playing = true;
+    this.syncTransport();
+    this.tickPlayhead();
+  },
+
+  tickPlayhead() {
+    if (!this.playing) {
+      return;
+    }
+    this.draw();
+    this.playRaf = requestAnimationFrame(() => this.tickPlayhead());
+  },
+
+  stopPlayhead() {
+    if (this.playRaf !== null) {
+      cancelAnimationFrame(this.playRaf);
+      this.playRaf = null;
+    }
+  },
+
+  stopPlayback() {
+    this.stopPlayhead();
+    if (this.source) {
+      this.source.onended = null;
+      try {
+        this.source.stop();
+      } catch {
+        // Already stopped.
+      }
+      this.source.disconnect();
+      this.source = null;
+    }
+    this.playing = false;
+    this.syncTransport();
+    this.draw();
   },
 };
 
 ["dragenter", "dragover"].forEach((type) => {
   samplerDrop.addEventListener(type, (event) => {
     event.preventDefault();
+    if (samplerDrop.classList.contains("is-live")) {
+      return;
+    }
     event.dataTransfer.dropEffect = "copy";
     samplerDrop.classList.add("is-dragover");
   });
@@ -503,6 +727,9 @@ samplerDrop.addEventListener("dragleave", (event) => {
 samplerDrop.addEventListener("drop", (event) => {
   event.preventDefault();
   samplerDrop.classList.remove("is-dragover");
+  if (samplerDrop.classList.contains("is-live")) {
+    return;
+  }
   const file = event.dataTransfer.files[0];
   if (file) {
     Sampler.loadFile(file);
@@ -513,7 +740,7 @@ window.addEventListener("dragover", (event) => event.preventDefault());
 window.addEventListener("drop", (event) => event.preventDefault());
 
 new ResizeObserver(() => {
-  if (!Sampler.analyser) {
+  if (!Sampler.liveRaf) {
     Sampler.draw();
   }
 }).observe(samplerDrop);
@@ -536,6 +763,8 @@ const Nts = {
   recording: false,
   recorder: null,
   chunks: [],
+  recordStartedAt: 0,
+  recordTimer: null,
   shows: { 1: "Live", 2: "Live" },
 
   decodeTitle(text) {
@@ -561,6 +790,13 @@ const Nts = {
     ntsRecord.classList.toggle("is-recording", this.recording);
     ntsRecord.setAttribute("aria-pressed", this.recording ? "true" : "false");
     ntsShow.textContent = this.shows[this.channel];
+    if (this.recording) {
+      samplerName.textContent = `NTS ${this.channel} ${this.shows[this.channel]}`;
+    } else if (Sampler.preferSample) {
+      samplerName.textContent = Sampler.sampleName;
+    } else if (this.playing) {
+      samplerName.textContent = this.shows[this.channel];
+    }
   },
 
   recordMimeType() {
@@ -588,8 +824,8 @@ const Nts = {
       .then(() => {
         this.playing = true;
         this.syncUi();
-        if (ntsAudio.captureStream) {
-          Sampler.startLive(ntsAudio.captureStream());
+        if (Rack.tab === "nts") {
+          Sampler.startLive(ntsAudio, this.shows[this.channel]);
         }
       })
       .catch((error) => {
@@ -602,12 +838,18 @@ const Nts = {
       });
   },
 
-  async pause() {
-    await this.stopRecord();
-    Sampler.stopLive();
+  stopRadio() {
     ntsAudio.pause();
     this.playing = false;
+    Sampler.stopLive(Boolean(Sampler.buffer || Sampler.previewPeaks?.length));
     this.syncUi();
+  },
+
+  async pause() {
+    if (this.recording) {
+      await this.stopRecord();
+    }
+    this.stopRadio();
   },
 
   async refresh() {
@@ -661,6 +903,7 @@ const Nts = {
   async toggleRecord() {
     if (this.recording) {
       await this.stopRecord();
+      this.stopRadio();
       return;
     }
     await this.startRecord();
@@ -683,6 +926,12 @@ const Nts = {
       return;
     }
 
+    Sampler.beginCapture();
+    Sampler.startLive(
+      ntsAudio,
+      `NTS ${this.channel} ${this.shows[this.channel]}`
+    );
+
     const stream = ntsAudio.captureStream();
     const mimeType = this.recordMimeType();
     this.chunks = [];
@@ -704,10 +953,35 @@ const Nts = {
     );
     this.recorder.start(250);
     this.recording = true;
+    this.recordStartedAt = performance.now();
+    this.startRecordClock();
     this.syncUi();
   },
 
+  startRecordClock() {
+    this.stopRecordClock();
+    const tick = () => {
+      const elapsed = (performance.now() - this.recordStartedAt) / 1000;
+      samplerRecDot.hidden = false;
+      samplerDrop.classList.add("is-recording");
+      samplerTime.textContent = formatSeconds(elapsed);
+      samplerName.textContent = `NTS ${this.channel} ${this.shows[this.channel]}`;
+    };
+    tick();
+    this.recordTimer = setInterval(tick, 200);
+  },
+
+  stopRecordClock() {
+    if (this.recordTimer !== null) {
+      clearInterval(this.recordTimer);
+      this.recordTimer = null;
+    }
+    samplerRecDot.hidden = true;
+    samplerDrop.classList.remove("is-recording");
+  },
+
   stopRecord() {
+    this.stopRecordClock();
     if (!this.recorder || this.recorder.state === "inactive") {
       this.recording = false;
       this.syncUi();
@@ -734,7 +1008,10 @@ const Nts = {
 
     const bytes = await blob.arrayBuffer();
     const show = this.shows[this.channel];
-    await Sampler.loadBytes(bytes, `NTS ${this.channel} ${show}`);
+    const elapsed = (performance.now() - this.recordStartedAt) / 1000;
+    await Sampler.loadBytes(bytes, `NTS ${this.channel} ${show}`, elapsed);
+    samplerTime.textContent = formatSeconds(elapsed);
+    Sampler.draw();
   },
 
   async refreshShows() {
@@ -766,6 +1043,99 @@ document.querySelectorAll(".nts-channel").forEach((button) => {
   );
 });
 
+const audioList = document.getElementById("audioList");
+const audioEmpty = document.getElementById("audioEmpty");
+
+const Library = {
+  items: [],
+  selectedId: null,
+  nextId: 1,
+
+  add({ buffer, name, peaks, duration }) {
+    const item = {
+      id: String(this.nextId),
+      buffer,
+      name,
+      peaks,
+      duration,
+    };
+    this.nextId += 1;
+    this.items.unshift(item);
+    this.selectedId = item.id;
+    this.render();
+    return item;
+  },
+
+  select(id) {
+    const item = this.items.find((entry) => entry.id === id);
+    if (!item) {
+      return;
+    }
+    this.selectedId = id;
+    Sampler.stopPlayback();
+    Sampler.buffer = item.buffer;
+    Sampler.sampleName = item.name;
+    Sampler.previewPeaks = item.peaks;
+    Sampler.preferSample = true;
+    samplerTime.textContent = formatSeconds(item.duration);
+    Sampler.showRecorded();
+    this.render();
+  },
+
+  render() {
+    if (!audioList || !audioEmpty) {
+      return;
+    }
+    audioEmpty.hidden = this.items.length > 0;
+    audioList.replaceChildren();
+    this.items.forEach((item) => {
+      const row = document.createElement("li");
+      row.className = "audio-item";
+      if (item.id === this.selectedId) {
+        row.classList.add("is-selected");
+      }
+      const title = document.createElement("span");
+      title.className = "audio-item-name";
+      title.textContent = item.name;
+      const time = document.createElement("span");
+      time.className = "audio-item-time";
+      time.textContent = formatSeconds(item.duration);
+      row.append(title, time);
+      row.addEventListener("click", () => this.select(item.id));
+      audioList.append(row);
+    });
+  },
+};
+
+const Rack = {
+  tab: "nts",
+
+  setTab(tab) {
+    this.tab = tab;
+    document.querySelectorAll(".rack-tab").forEach((button) => {
+      const selected = button.dataset.tab === tab;
+      button.classList.toggle("is-active", selected);
+      button.setAttribute("aria-selected", selected ? "true" : "false");
+    });
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("is-open", panel.dataset.panel === tab);
+    });
+  },
+};
+
+document.querySelectorAll(".rack-tab").forEach((button) => {
+  button.addEventListener("click", () => Rack.setTab(button.dataset.tab));
+});
+
+document.getElementById("samplePlay").addEventListener("click", () => {
+  Nts.stopRadio();
+  Sampler.playSample();
+});
+document.getElementById("sampleStop").addEventListener("click", () => {
+  Sampler.stopPlayback();
+});
+
 Nts.syncUi();
 Nts.refreshShows();
 setInterval(() => Nts.refreshShows(), 60000);
+Sampler.syncTransport();
