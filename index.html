@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DAW</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="transport">
+      <div class="transport-buttons">
+        <button id="play" type="button">Play</button>
+        <button id="pause" type="button" disabled>Pause</button>
+        <button id="stop" type="button" disabled>Stop</button>
+      </div>
+      <div class="position" id="position" aria-live="polite">1.1</div>
+    </header>
+    <main class="workspace"></main>
+    <script src="renderer.js"></script>
+  </body>
+</html>
