@@ -538,9 +538,16 @@ const Sampler = {
   selectedChunk: null,
   chunkKeys: {},
   manualTransients: [],
+  suppressedTransients: [],
+  dragTransient: null,
   viewStart: 0,
   viewEnd: null,
   playRange: null,
+  playBinding: null,
+  playRate: 1,
+  pitchOpen: false,
+  selectedPitch: null,
+  pitchKeys: {},
   source: null,
   playing: false,
   startedAt: 0,
@@ -612,11 +619,20 @@ const Sampler = {
       this.transientBuffer = this.buffer;
       this.selectedChunk = null;
       this.chunkKeys = {};
+      this.selectedPitch = null;
+      this.pitchKeys = {};
       this.manualTransients = [];
+      this.suppressedTransients = [];
       this.resetView();
     }
+    const skipped = new Set(this.suppressedTransients);
     const auto = filterTransients(this.transientCandidates, this.transientStep);
-    const starts = new Set(auto);
+    const starts = new Set();
+    auto.forEach((sample) => {
+      if (!skipped.has(sample)) {
+        starts.add(sample);
+      }
+    });
     this.manualTransients.forEach((sample) => starts.add(sample));
     this.transients = [...starts].sort((left, right) => left - right);
     const ranges = this.sliceRanges();
@@ -632,7 +648,13 @@ const Sampler = {
         delete this.chunkKeys[key];
       }
     });
+    Object.keys(this.pitchKeys).forEach((letter) => {
+      if (!liveStarts.has(this.pitchKeys[letter].start)) {
+        delete this.pitchKeys[letter];
+      }
+    });
     this.syncSlices();
+    this.syncPitchKeys();
   },
 
   setTransientStep(step) {
@@ -752,6 +774,116 @@ const Sampler = {
     this.draw();
   },
 
+  hitTransientAt(clientX) {
+    if (!this.buffer || samplerDrop.classList.contains("is-live")) {
+      return null;
+    }
+    const rect = waveformCanvas.getBoundingClientRect();
+    if (rect.width <= 0) {
+      return null;
+    }
+    const sample = this.sampleAtRatio(waveRatio(clientX));
+    const { start, end } = this.viewRange();
+    const threshold = (8 / rect.width) * (end - start);
+    let best = null;
+    let bestDist = threshold;
+    for (let i = 0; i < this.transients.length; i += 1) {
+      const marker = this.markerSample(this.transients[i]);
+      if (marker <= 0) {
+        continue;
+      }
+      const dist = Math.abs(marker - sample);
+      if (dist <= bestDist) {
+        best = this.transients[i];
+        bestDist = dist;
+      }
+    }
+    return best;
+  },
+
+  markerSample(sample) {
+    if (this.dragTransient && sample === this.dragTransient.from) {
+      return this.dragTransient.current;
+    }
+    return sample;
+  },
+
+  dragBounds(from) {
+    const minGap = Math.max(1, Math.floor(this.buffer.sampleRate * 0.01));
+    const others = this.transients
+      .filter((sample) => sample !== from)
+      .sort((left, right) => left - right);
+    let min = minGap;
+    let max = this.buffer.length - minGap;
+    for (let i = 0; i < others.length; i += 1) {
+      if (others[i] < from) {
+        min = others[i] + minGap;
+      } else if (others[i] > from) {
+        max = others[i] - minGap;
+        break;
+      }
+    }
+    return { min, max };
+  },
+
+  beginTransientDrag(from) {
+    this.dragTransient = { from, current: from };
+    waveformCanvas.classList.add("is-dragging-marker");
+    this.draw();
+  },
+
+  moveTransientDrag(ratio) {
+    if (!this.dragTransient || !this.buffer) {
+      return;
+    }
+    const bounds = this.dragBounds(this.dragTransient.from);
+    this.dragTransient.current = Math.max(
+      bounds.min,
+      Math.min(bounds.max, Math.round(this.sampleAtRatio(ratio)))
+    );
+    this.draw();
+    this.syncChunkButtons();
+  },
+
+  endTransientDrag() {
+    if (!this.dragTransient) {
+      return false;
+    }
+    const { from, current } = this.dragTransient;
+    this.dragTransient = null;
+    waveformCanvas.classList.remove("is-dragging-marker");
+    if (from === current) {
+      this.draw();
+      return true;
+    }
+    this.manualTransients = this.manualTransients.filter(
+      (sample) => sample !== from
+    );
+    this.manualTransients.push(current);
+    this.manualTransients.sort((left, right) => left - right);
+    if (!this.suppressedTransients.includes(from)) {
+      this.suppressedTransients.push(from);
+    }
+    this.suppressedTransients = this.suppressedTransients.filter(
+      (sample) => sample !== current
+    );
+    if (this.chunkKeys[from]) {
+      this.chunkKeys[current] = this.chunkKeys[from];
+      delete this.chunkKeys[from];
+    }
+    Object.keys(this.pitchKeys).forEach((letter) => {
+      if (this.pitchKeys[letter].start === from) {
+        this.pitchKeys[letter].start = current;
+      }
+    });
+    if (this.selectedChunk === from) {
+      this.selectedChunk = current;
+    }
+    this.splitOnTransients();
+    this.draw();
+    return true;
+  },
+
   syncSlices() {
     const status = document.getElementById("sliceStatus");
     const slider = document.getElementById("sliceSensitivity");
@@ -792,9 +924,14 @@ const Sampler = {
     this.transientBuffer = null;
     this.selectedChunk = null;
     this.chunkKeys = {};
+    this.selectedPitch = null;
+    this.pitchKeys = {};
     this.manualTransients = [];
+    this.suppressedTransients = [];
+    this.dragTransient = null;
     this.resetView();
     this.syncSlices();
+    this.syncPitchKeys();
   },
 
   clear(message) {
@@ -809,7 +946,11 @@ const Sampler = {
     this.transientBuffer = null;
     this.selectedChunk = null;
     this.chunkKeys = {};
+    this.selectedPitch = null;
+    this.pitchKeys = {};
     this.manualTransients = [];
+    this.suppressedTransients = [];
+    this.dragTransient = null;
     this.resetView();
     if (!samplerDrop.classList.contains("is-live")) {
       samplerName.textContent = "";
@@ -825,6 +966,7 @@ const Sampler = {
     this.stopPlayback();
     this.syncTransport();
     this.syncSlices();
+    this.syncPitchKeys();
     this.draw();
   },
 
@@ -965,7 +1107,9 @@ const Sampler = {
     if (!this.buffer) {
       return [];
     }
-    const starts = this.transients.length > 0 ? this.transients : [0];
+    const starts = (this.transients.length > 0 ? this.transients : [0])
+      .map((sample) => this.markerSample(sample))
+      .sort((left, right) => left - right);
     const ranges = [];
     for (let i = 0; i < starts.length; i += 1) {
       ranges.push({
@@ -996,7 +1140,9 @@ const Sampler = {
     }
     this.selectedChunk =
       this.selectedChunk === range.start ? null : range.start;
+    this.selectedPitch = null;
     this.syncSlices();
+    this.syncPitchKeys();
     this.draw();
   },
 
@@ -1007,22 +1153,65 @@ const Sampler = {
     return start === undefined ? null : Number(start);
   },
 
+  pitchBindingForKey(letter) {
+    return this.pitchKeys[letter] || null;
+  },
+
+  pitchLetterFor(start, semitone) {
+    return (
+      Object.keys(this.pitchKeys).find((letter) => {
+        const binding = this.pitchKeys[letter];
+        return binding.start === start && binding.semitone === semitone;
+      }) || null
+    );
+  },
+
+  pitchBindingsFor(start) {
+    return Object.keys(this.pitchKeys)
+      .map((letter) => ({
+        letter,
+        start: this.pitchKeys[letter].start,
+        semitone: this.pitchKeys[letter].semitone,
+      }))
+      .filter((binding) => binding.start === start)
+      .sort((left, right) => left.semitone - right.semitone);
+  },
+
   handleLetter(letter, repeat) {
     if (!this.buffer) {
       return;
     }
-    const assigned = this.startForKey(letter);
-    if (assigned !== null) {
-      this.playSlice(assigned);
+    const assignedPitch = this.pitchBindingForKey(letter);
+    if (assignedPitch) {
+      this.playSlice(assignedPitch.start, assignedPitch.semitone);
       return;
     }
-    if (this.selectedChunk === null || repeat) {
+    const assignedChunk = this.startForKey(letter);
+    if (assignedChunk !== null) {
+      this.playSlice(assignedChunk);
       return;
     }
-    this.chunkKeys[this.selectedChunk] = letter;
-    this.playSlice(this.selectedChunk);
-    this.syncSlices();
-    this.draw();
+    if (repeat) {
+      return;
+    }
+    if (
+      this.selectedChunk !== null &&
+      this.selectedPitch !== null &&
+      !this.pitchLetterFor(this.selectedChunk, this.selectedPitch)
+    ) {
+      this.pitchKeys[letter] = {
+        start: this.selectedChunk,
+        semitone: this.selectedPitch,
+      };
+      this.selectedPitch = null;
+      this.syncPitchKeys();
+      return;
+    }
+    if (this.selectedChunk !== null && !this.chunkKeys[this.selectedChunk]) {
+      this.chunkKeys[this.selectedChunk] = letter;
+      this.syncSlices();
+      this.draw();
+    }
   },
 
   clearChunkKey(start) {
@@ -1047,7 +1236,11 @@ const Sampler = {
     const view = this.viewRange();
     const span = Math.max(1, view.end - view.start);
     this.sliceRanges().forEach((range) => {
-      const key = this.chunkKeys[range.start];
+      const key =
+        this.dragTransient && range.start === this.dragTransient.current
+          ? this.chunkKeys[this.dragTransient.from] ||
+            this.chunkKeys[range.start]
+          : this.chunkKeys[range.start];
       if (!key || range.end <= view.start || range.start >= view.end) {
         return;
       }
@@ -1072,7 +1265,8 @@ const Sampler = {
     if (!this.playing || !this.buffer || this.buffer.duration <= 0) {
       return 0;
     }
-    const elapsed = this.context().currentTime - this.startedAt;
+    const elapsed =
+      (this.context().currentTime - this.startedAt) * this.playRate;
     if (this.playRange) {
       const rate = this.buffer.sampleRate;
       const start = this.playRange.start / rate;
@@ -1104,26 +1298,68 @@ const Sampler = {
       }
       const x = this.xOfSample(range.start, width);
       const chunkWidth = Math.max(1, this.xOfSample(range.end, width) - x);
-      if (this.selectedChunk === range.start) {
+      const selected =
+        this.dragTransient && this.selectedChunk === this.dragTransient.from
+          ? this.dragTransient.current
+          : this.selectedChunk;
+      if (selected === range.start) {
         waveformCtx.fillStyle = "rgba(232, 210, 120, 0.2)";
         waveformCtx.fillRect(x, 0, chunkWidth, height);
       }
-      const key = this.chunkKeys[range.start];
+      const origin =
+        this.dragTransient && range.start === this.dragTransient.current
+          ? this.dragTransient.from
+          : range.start;
+      const key = this.chunkKeys[origin] || this.chunkKeys[range.start];
+      const pitches = this.pitchBindingsFor(origin);
+      let textY = 4 * dpr;
+      const textX = x + 4 * dpr;
+      const line = 13 * dpr;
+      waveformCtx.font = `500 ${Math.round(11 * dpr)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      const playing =
+        this.playing && this.playBinding && this.playBinding.start === origin;
       if (key) {
-        waveformCtx.fillStyle = "#e8d57a";
-        waveformCtx.fillText(key.toUpperCase(), x + 4 * dpr, 4 * dpr);
+        this.drawKeyLabel(
+          key.toUpperCase(),
+          textX,
+          textY,
+          playing && this.playBinding.semitone === 0
+        );
+        textY += line;
       }
+      pitches.forEach((binding) => {
+        const interval =
+          binding.semitone > 0 ? `+${binding.semitone}` : `${binding.semitone}`;
+        this.drawKeyLabel(
+          `${binding.letter.toUpperCase()} (${interval})`,
+          textX,
+          textY,
+          playing && this.playBinding.semitone === binding.semitone
+        );
+        textY += line;
+      });
     }
+  },
+
+  drawKeyLabel(text, x, y, active) {
+    const dpr = window.devicePixelRatio || 1;
+    if (active) {
+      const pad = 2 * dpr;
+      const width = waveformCtx.measureText(text).width;
+      waveformCtx.fillStyle = "rgba(232, 210, 120, 0.4)";
+      waveformCtx.fillRect(x - pad, y - pad, width + pad * 2, 12 * dpr);
+    }
+    waveformCtx.fillStyle = active ? "#fff6c8" : "#c8b86a";
+    waveformCtx.fillText(text, x, y);
   },
 
   drawTransients(width, height) {
     if (!this.buffer || this.transients.length === 0) {
       return;
     }
-    const mark = Math.max(1, Math.round(width / 700));
-    waveformCtx.fillStyle = "rgba(232, 210, 120, 0.9)";
+    const mark = Math.max(2, Math.round(width / 700));
     for (let i = 0; i < this.transients.length; i += 1) {
-      const sample = this.transients[i];
+      const sample = this.markerSample(this.transients[i]);
       if (sample <= 0) {
         continue;
       }
@@ -1131,7 +1367,10 @@ const Sampler = {
       if (x < 0 || x > width) {
         continue;
       }
-      waveformCtx.fillRect(x, 0, mark, height);
+      const dragging =
+        this.dragTransient && this.transients[i] === this.dragTransient.from;
+      waveformCtx.fillStyle = dragging ? "#f2e6a8" : "rgba(232, 210, 120, 0.9)";
+      waveformCtx.fillRect(x, 0, dragging ? mark + 1 : mark, height);
     }
   },
 
@@ -1254,6 +1493,7 @@ const Sampler = {
   syncTransport() {
     const play = document.getElementById("samplePlay");
     const stop = document.getElementById("sampleStop");
+    const pitch = document.getElementById("pitchToggle");
     if (!play || !stop) {
       return;
     }
@@ -1261,16 +1501,25 @@ const Sampler = {
     play.disabled = !hasSample;
     stop.disabled = !hasSample || !this.playing;
     play.classList.toggle("is-active", this.playing);
+    if (pitch) {
+      pitch.disabled = !hasSample;
+      pitch.classList.toggle("is-active", this.pitchOpen);
+      pitch.setAttribute("aria-pressed", this.pitchOpen ? "true" : "false");
+    }
+    const keys = document.getElementById("pitchKeys");
+    if (keys) {
+      keys.classList.toggle("is-open", this.pitchOpen && hasSample);
+    }
   },
 
   playSample() {
     if (!this.buffer) {
       return;
     }
-    this.startSource(0, this.buffer.duration, null);
+    this.startSource(0, this.buffer.duration, null, 0);
   },
 
-  playSlice(start) {
+  playSlice(start, semitone = 0) {
     const range = this.rangeForStart(start);
     if (!range) {
       return;
@@ -1280,23 +1529,95 @@ const Sampler = {
     this.startSource(
       range.start / rate,
       (range.end - range.start) / rate,
-      range
+      range,
+      semitone
     );
   },
 
-  startSource(offset, duration, range) {
+  playPitched(semitone) {
+    if (!this.buffer) {
+      return;
+    }
+    const start =
+      this.selectedChunk !== null
+        ? this.selectedChunk
+        : this.sliceRanges()[0]?.start;
+    if (start === undefined) {
+      return;
+    }
+    this.playSlice(start, semitone);
+  },
+
+  selectPitch(semitone) {
+    this.selectedPitch = this.selectedPitch === semitone ? null : semitone;
+    this.playPitched(semitone);
+    this.syncPitchKeys();
+  },
+
+  clearPitchKey(semitone) {
+    if (this.selectedChunk === null) {
+      return;
+    }
+    const letter = this.pitchLetterFor(this.selectedChunk, semitone);
+    if (letter) {
+      delete this.pitchKeys[letter];
+    }
+    this.syncPitchKeys();
+  },
+
+  togglePitchKeys() {
+    this.pitchOpen = !this.pitchOpen;
+    this.syncTransport();
+    this.syncPitchKeys();
+  },
+
+  syncPitchKeys() {
+    document.querySelectorAll(".pitch-key").forEach((button) => {
+      const semitone = Number(button.dataset.semitone);
+      const key =
+        this.selectedChunk === null
+          ? null
+          : this.pitchLetterFor(this.selectedChunk, semitone);
+      button.classList.toggle("is-selected", this.selectedPitch === semitone);
+      button.replaceChildren();
+      const label = document.createElement("span");
+      label.textContent = key
+        ? key.toUpperCase()
+        : semitone === 0
+          ? "C"
+          : String(semitone);
+      button.append(label);
+      if (key) {
+        const clear = document.createElement("span");
+        clear.className = "pitch-key-clear";
+        clear.textContent = "×";
+        clear.addEventListener("click", (event) => {
+          event.stopPropagation();
+          this.clearPitchKey(semitone);
+        });
+        button.append(clear);
+      }
+    });
+  },
+
+  startSource(offset, duration, range, semitone = 0) {
     this.stopPlayback();
     this.playRange = range || null;
+    this.playBinding = range ? { start: range.start, semitone } : null;
+    this.playRate = 2 ** (semitone / 12);
     const ctx = this.context();
     ctx.resume();
     const source = ctx.createBufferSource();
     source.buffer = this.buffer;
+    source.playbackRate.value = this.playRate;
     source.connect(ctx.destination);
     source.onended = () => {
       if (this.source === source) {
         this.source = null;
         this.playing = false;
         this.playRange = null;
+        this.playBinding = null;
+        this.playRate = 1;
         this.stopPlayhead();
         this.syncTransport();
         this.draw();
@@ -1339,10 +1660,53 @@ const Sampler = {
     }
     this.playing = false;
     this.playRange = null;
+    this.playBinding = null;
+    this.playRate = 1;
     this.syncTransport();
     this.draw();
   },
 };
+
+const PITCH_NOTES = [
+  "C",
+  "C#",
+  "D",
+  "D#",
+  "E",
+  "F",
+  "F#",
+  "G",
+  "G#",
+  "A",
+  "A#",
+  "B",
+];
+
+function buildPitchKeys() {
+  const root = document.getElementById("pitchKeys");
+  if (!root) {
+    return;
+  }
+  for (let semitone = -12; semitone <= 12; semitone += 1) {
+    const note = PITCH_NOTES[((semitone % 12) + 12) % 12];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pitch-key";
+    if (note.includes("#")) {
+      button.classList.add("is-sharp");
+    }
+    if (semitone === 0) {
+      button.classList.add("is-root");
+    }
+    button.dataset.semitone = String(semitone);
+    button.textContent = semitone === 0 ? "C" : String(semitone);
+    button.title =
+      semitone === 0 ? "C · original" : `${note} · ${semitone} semitones`;
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", () => Sampler.selectPitch(semitone));
+    root.append(button);
+  }
+}
 
 ["dragenter", "dragover"].forEach((type) => {
   samplerDrop.addEventListener(type, (event) => {
@@ -1363,6 +1727,7 @@ samplerDrop.addEventListener("dragleave", (event) => {
 
 let waveClickTimer = null;
 let pinchState = null;
+let ignoreWaveClick = false;
 
 function waveRatio(clientX) {
   const rect = waveformCanvas.getBoundingClientRect();
@@ -1372,7 +1737,56 @@ function waveRatio(clientX) {
   return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
 }
 
+waveformCanvas.addEventListener("mousedown", (event) => {
+  if (event.button !== 0) {
+    return;
+  }
+  const marker = Sampler.hitTransientAt(event.clientX);
+  if (marker === null) {
+    waveformCanvas.classList.remove("is-over-marker");
+    return;
+  }
+  event.preventDefault();
+  window.clearTimeout(waveClickTimer);
+  ignoreWaveClick = true;
+  Sampler.beginTransientDrag(marker);
+});
+
+waveformCanvas.addEventListener("mousemove", (event) => {
+  if (Sampler.dragTransient) {
+    return;
+  }
+  waveformCanvas.classList.toggle(
+    "is-over-marker",
+    Sampler.hitTransientAt(event.clientX) !== null
+  );
+});
+
+waveformCanvas.addEventListener("mouseleave", () => {
+  if (!Sampler.dragTransient) {
+    waveformCanvas.classList.remove("is-over-marker");
+  }
+});
+
+window.addEventListener("mousemove", (event) => {
+  if (!Sampler.dragTransient) {
+    return;
+  }
+  Sampler.moveTransientDrag(waveRatio(event.clientX));
+});
+
+window.addEventListener("mouseup", () => {
+  if (Sampler.endTransientDrag()) {
+    ignoreWaveClick = true;
+  }
+});
+
 waveformCanvas.addEventListener("click", (event) => {
+  if (ignoreWaveClick) {
+    ignoreWaveClick = false;
+    window.clearTimeout(waveClickTimer);
+    return;
+  }
   if (event.detail > 1) {
     window.clearTimeout(waveClickTimer);
     return;
@@ -1988,6 +2402,11 @@ document.getElementById("samplePlay").addEventListener("click", () => {
 document.getElementById("sampleStop").addEventListener("click", () => {
   Sampler.stopPlayback();
 });
+document.getElementById("pitchToggle").addEventListener("click", () => {
+  Sampler.togglePitchKeys();
+});
+buildPitchKeys();
+Sampler.syncPitchKeys();
 document
   .getElementById("sliceSensitivity")
   .addEventListener("input", (event) => {

@@ -111,145 +111,157 @@
         </div>
       </div>
     </main>
-    <section class="sampler-rack">
-      <aside class="nts" id="nts">
-        <div class="rack-tabs" role="tablist">
-          <button
-            type="button"
-            class="rack-tab is-active"
-            data-tab="nts"
-            role="tab"
-            aria-selected="true"
-          >
-            NTS
-          </button>
-          <button
-            type="button"
-            class="rack-tab"
-            data-tab="audio"
-            role="tab"
-            aria-selected="false"
-          >
-            Audio
-          </button>
-          <button
-            type="button"
-            class="rack-tab"
-            data-tab="sampler"
-            role="tab"
-            aria-selected="false"
-          >
-            Sampler
-          </button>
-        </div>
-        <div class="tab-panel is-open" data-panel="nts">
-          <div class="nts-channels">
+    <section class="sampler-shell">
+      <div class="pitch-keys" id="pitchKeys"></div>
+      <div class="sampler-rack">
+        <aside class="nts" id="nts">
+          <div class="rack-tabs" role="tablist">
             <button
               type="button"
-              class="nts-channel is-selected"
-              data-channel="1"
+              class="rack-tab is-active"
+              data-tab="nts"
+              role="tab"
+              aria-selected="true"
             >
-              1
+              NTS
             </button>
-            <button type="button" class="nts-channel" data-channel="2">
-              2
+            <button
+              type="button"
+              class="rack-tab"
+              data-tab="audio"
+              role="tab"
+              aria-selected="false"
+            >
+              Audio
+            </button>
+            <button
+              type="button"
+              class="rack-tab"
+              data-tab="sampler"
+              role="tab"
+              aria-selected="false"
+            >
+              Sampler
             </button>
           </div>
-          <div class="nts-controls">
-            <button
-              id="ntsPlay"
-              type="button"
-              aria-label="Play NTS"
-              aria-pressed="false"
-            >
-              <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M4 2.5v11l10-5.5z" />
-              </svg>
-              <svg class="icon-pause" viewBox="0 0 16 16" aria-hidden="true">
-                <rect x="3" y="2.5" width="3.5" height="11" rx="0.5" />
-                <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.5" />
-              </svg>
-            </button>
-            <button id="ntsRefresh" type="button" aria-label="Refresh NTS">
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path
-                  d="M13 8a5 5 0 1 1-1.4-3.4M13 2.6v3.5h-3.5"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </button>
-            <button
-              id="ntsRecord"
-              type="button"
-              class="nts-record"
-              aria-label="Record NTS into sampler"
-              aria-pressed="false"
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="8" cy="8" r="5" />
-              </svg>
-            </button>
+          <div class="tab-panel is-open" data-panel="nts">
+            <div class="nts-channels">
+              <button
+                type="button"
+                class="nts-channel is-selected"
+                data-channel="1"
+              >
+                1
+              </button>
+              <button type="button" class="nts-channel" data-channel="2">
+                2
+              </button>
+            </div>
+            <div class="nts-controls">
+              <button
+                id="ntsPlay"
+                type="button"
+                aria-label="Play NTS"
+                aria-pressed="false"
+              >
+                <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4 2.5v11l10-5.5z" />
+                </svg>
+                <svg class="icon-pause" viewBox="0 0 16 16" aria-hidden="true">
+                  <rect x="3" y="2.5" width="3.5" height="11" rx="0.5" />
+                  <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.5" />
+                </svg>
+              </button>
+              <button id="ntsRefresh" type="button" aria-label="Refresh NTS">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    d="M13 8a5 5 0 1 1-1.4-3.4M13 2.6v3.5h-3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+              <button
+                id="ntsRecord"
+                type="button"
+                class="nts-record"
+                aria-label="Record NTS into sampler"
+                aria-pressed="false"
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="8" cy="8" r="5" />
+                </svg>
+              </button>
+            </div>
+            <p class="nts-show" id="ntsShow">Live</p>
           </div>
-          <p class="nts-show" id="ntsShow">Live</p>
-        </div>
-        <div class="tab-panel" data-panel="audio">
-          <p class="tab-copy" id="audioEmpty">No recordings yet</p>
-          <ul class="audio-list" id="audioList"></ul>
-        </div>
-        <div class="tab-panel" data-panel="sampler">
-          <div class="nts-controls sampler-transport">
-            <button
-              id="samplePlay"
-              type="button"
-              aria-label="Play sample"
-              disabled
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M4 2.5v11l10-5.5z" />
-              </svg>
-            </button>
-            <button
-              id="sampleStop"
-              type="button"
-              aria-label="Stop sample"
-              disabled
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <rect x="3" y="3" width="10" height="10" rx="0.5" />
-              </svg>
-            </button>
+          <div class="tab-panel" data-panel="audio">
+            <p class="tab-copy" id="audioEmpty">No recordings yet</p>
+            <ul class="audio-list" id="audioList"></ul>
           </div>
-          <label class="slice-slider">
-            <input
-              id="sliceSensitivity"
-              type="range"
-              min="1"
-              max="3"
-              step="1"
-              value="1"
-              aria-label="Transient sensitivity"
-              disabled
-            />
-          </label>
-          <p class="tab-copy" id="sliceStatus"></p>
-        </div>
-        <audio id="ntsAudio" crossorigin="anonymous"></audio>
-      </aside>
-      <div class="sampler" id="sampler">
-        <div class="sampler-label">
-          <span id="panelTitle"></span>
-          <span class="sampler-name" id="samplerName"></span>
-          <span class="sampler-time" id="samplerTime"></span>
-          <span class="sampler-rec-dot" id="samplerRecDot" hidden></span>
-        </div>
-        <div class="sampler-drop" id="samplerDrop">
-          <canvas id="waveform"></canvas>
-          <div class="chunk-buttons" id="chunkButtons"></div>
-          <p class="sampler-hint" id="samplerHint">Drop an audio file</p>
+          <div class="tab-panel" data-panel="sampler">
+            <div class="nts-controls sampler-transport">
+              <button
+                id="samplePlay"
+                type="button"
+                aria-label="Play sample"
+                disabled
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4 2.5v11l10-5.5z" />
+                </svg>
+              </button>
+              <button
+                id="sampleStop"
+                type="button"
+                aria-label="Stop sample"
+                disabled
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <rect x="3" y="3" width="10" height="10" rx="0.5" />
+                </svg>
+              </button>
+              <button
+                id="pitchToggle"
+                type="button"
+                aria-label="Pitch keys"
+                aria-pressed="false"
+                disabled
+              >
+                C
+              </button>
+            </div>
+            <label class="slice-slider">
+              <input
+                id="sliceSensitivity"
+                type="range"
+                min="1"
+                max="3"
+                step="1"
+                value="1"
+                aria-label="Transient sensitivity"
+                disabled
+              />
+            </label>
+            <p class="tab-copy" id="sliceStatus"></p>
+          </div>
+          <audio id="ntsAudio" crossorigin="anonymous"></audio>
+        </aside>
+        <div class="sampler" id="sampler">
+          <div class="sampler-label">
+            <span id="panelTitle"></span>
+            <span class="sampler-name" id="samplerName"></span>
+            <span class="sampler-time" id="samplerTime"></span>
+            <span class="sampler-rec-dot" id="samplerRecDot" hidden></span>
+          </div>
+          <div class="sampler-drop" id="samplerDrop">
+            <canvas id="waveform"></canvas>
+            <div class="chunk-buttons" id="chunkButtons"></div>
+            <p class="sampler-hint" id="samplerHint">Drop an audio file</p>
+          </div>
         </div>
       </div>
     </section>
