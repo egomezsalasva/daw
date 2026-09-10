@@ -313,3 +313,459 @@ new ResizeObserver(() => syncPlayhead()).observe(timelineEl);
 
 Transport.syncUi();
 initTrackHeights();
+
+const AUDIO_NAME = /\.(wav|mp3|ogg|flac|aiff|aif|m4a|aac|webm)$/i;
+
+const samplerDrop = document.getElementById("samplerDrop");
+const samplerHint = document.getElementById("samplerHint");
+const samplerName = document.getElementById("samplerName");
+const waveformCanvas = document.getElementById("waveform");
+const waveformCtx = waveformCanvas.getContext("2d");
+
+const Sampler = {
+  audioCtx: null,
+  buffer: null,
+  analyser: null,
+  liveSource: null,
+  liveData: null,
+  liveRaf: null,
+
+  context() {
+    if (!this.audioCtx) {
+      this.audioCtx = new AudioContext();
+    }
+    return this.audioCtx;
+  },
+
+  isAudioFile(file) {
+    return file.type.startsWith("audio/") || AUDIO_NAME.test(file.name);
+  },
+
+  loadBuffer(buffer, name) {
+    this.buffer = buffer;
+    samplerName.textContent = name;
+    samplerHint.textContent = "Drop an audio file";
+    samplerDrop.classList.add("has-sample");
+    if (!this.analyser) {
+      this.draw();
+    }
+  },
+
+  clear(message) {
+    this.buffer = null;
+    samplerName.textContent = "";
+    samplerDrop.classList.remove("has-sample");
+    samplerHint.textContent = message;
+    this.draw();
+  },
+
+  async loadBytes(bytes, name) {
+    try {
+      const buffer = await this.context().decodeAudioData(bytes.slice(0));
+      this.loadBuffer(buffer, name);
+    } catch {
+      this.clear("Could not read that file");
+    }
+  },
+
+  async loadFile(file) {
+    if (!this.isAudioFile(file)) {
+      this.clear("Drop an audio file");
+      return;
+    }
+
+    const bytes = await file.arrayBuffer();
+    await this.loadBytes(bytes, file.name);
+  },
+
+  sizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = waveformCanvas.getBoundingClientRect();
+    const width = Math.max(1, Math.floor(rect.width * dpr));
+    const height = Math.max(1, Math.floor(rect.height * dpr));
+    if (waveformCanvas.width !== width || waveformCanvas.height !== height) {
+      waveformCanvas.width = width;
+      waveformCanvas.height = height;
+    }
+  },
+
+  draw() {
+    this.sizeCanvas();
+    const { width, height } = waveformCanvas;
+    waveformCtx.clearRect(0, 0, width, height);
+
+    if (!this.buffer) {
+      return;
+    }
+
+    const peaks = this.buffer.getChannelData(0);
+    const mid = height / 2;
+    const step = peaks.length / width;
+    waveformCtx.fillStyle = "#c45a4c";
+
+    for (let x = 0; x < width; x += 1) {
+      const start = Math.floor(x * step);
+      const end = Math.max(start + 1, Math.floor((x + 1) * step));
+      let min = 1;
+      let max = -1;
+      for (let i = start; i < end; i += 1) {
+        const value = peaks[i];
+        if (value < min) {
+          min = value;
+        }
+        if (value > max) {
+          max = value;
+        }
+      }
+      const top = mid + min * mid;
+      const bottom = mid + max * mid;
+      waveformCtx.fillRect(x, top, 1, Math.max(1, bottom - top));
+    }
+  },
+
+  startLive(stream) {
+    this.stopLive(false);
+    try {
+      const ctx = this.context();
+      ctx.resume();
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 2048;
+      this.liveData = new Uint8Array(this.analyser.fftSize);
+      this.liveSource = ctx.createMediaStreamSource(stream);
+      this.liveSource.connect(this.analyser);
+      samplerDrop.classList.add("is-live");
+      this.drawLive();
+    } catch {
+      this.stopLive();
+    }
+  },
+
+  stopLive(redraw = true) {
+    if (this.liveRaf !== null) {
+      cancelAnimationFrame(this.liveRaf);
+      this.liveRaf = null;
+    }
+    if (this.liveSource) {
+      this.liveSource.disconnect();
+      this.liveSource = null;
+    }
+    this.analyser = null;
+    this.liveData = null;
+    samplerDrop.classList.remove("is-live");
+    if (redraw) {
+      this.draw();
+    }
+  },
+
+  drawLive() {
+    if (!this.analyser) {
+      return;
+    }
+
+    this.sizeCanvas();
+    const { width, height } = waveformCanvas;
+    this.analyser.getByteTimeDomainData(this.liveData);
+    waveformCtx.clearRect(0, 0, width, height);
+    waveformCtx.strokeStyle = "#c45a4c";
+    waveformCtx.lineWidth = Math.max(1.5, height / 60);
+    waveformCtx.beginPath();
+
+    const slice = width / this.liveData.length;
+    for (let i = 0; i < this.liveData.length; i += 1) {
+      const x = i * slice;
+      const y = (this.liveData[i] / 255) * height;
+      if (i === 0) {
+        waveformCtx.moveTo(x, y);
+      } else {
+        waveformCtx.lineTo(x, y);
+      }
+    }
+
+    waveformCtx.stroke();
+    this.liveRaf = requestAnimationFrame(() => this.drawLive());
+  },
+};
+
+["dragenter", "dragover"].forEach((type) => {
+  samplerDrop.addEventListener(type, (event) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    samplerDrop.classList.add("is-dragover");
+  });
+});
+
+samplerDrop.addEventListener("dragleave", (event) => {
+  if (!samplerDrop.contains(event.relatedTarget)) {
+    samplerDrop.classList.remove("is-dragover");
+  }
+});
+
+samplerDrop.addEventListener("drop", (event) => {
+  event.preventDefault();
+  samplerDrop.classList.remove("is-dragover");
+  const file = event.dataTransfer.files[0];
+  if (file) {
+    Sampler.loadFile(file);
+  }
+});
+
+window.addEventListener("dragover", (event) => event.preventDefault());
+window.addEventListener("drop", (event) => event.preventDefault());
+
+new ResizeObserver(() => {
+  if (!Sampler.analyser) {
+    Sampler.draw();
+  }
+}).observe(samplerDrop);
+Sampler.draw();
+
+const NTS_STREAMS = {
+  1: "https://streams.radiomast.io/nts1",
+  2: "https://streams.radiomast.io/nts2",
+};
+
+const ntsAudio = document.getElementById("ntsAudio");
+const ntsPlay = document.getElementById("ntsPlay");
+const ntsRefresh = document.getElementById("ntsRefresh");
+const ntsRecord = document.getElementById("ntsRecord");
+const ntsShow = document.getElementById("ntsShow");
+
+const Nts = {
+  channel: "1",
+  playing: false,
+  recording: false,
+  recorder: null,
+  chunks: [],
+  shows: { 1: "Live", 2: "Live" },
+
+  decodeTitle(text) {
+    const parsed = new DOMParser().parseFromString(text, "text/html");
+    return parsed.documentElement.textContent || "Live";
+  },
+
+  showTitle(entry) {
+    const name = entry?.now?.embeds?.details?.name;
+    const title = entry?.now?.broadcast_title;
+    return this.decodeTitle(name || title || "Live");
+  },
+
+  syncUi() {
+    document.querySelectorAll(".nts-channel").forEach((button) => {
+      const selected = button.dataset.channel === this.channel;
+      button.classList.toggle("is-selected", selected);
+      button.disabled = this.playing && selected;
+    });
+    ntsPlay.classList.toggle("is-active", this.playing);
+    ntsPlay.setAttribute("aria-label", this.playing ? "Pause NTS" : "Play NTS");
+    ntsPlay.setAttribute("aria-pressed", this.playing ? "true" : "false");
+    ntsRecord.classList.toggle("is-recording", this.recording);
+    ntsRecord.setAttribute("aria-pressed", this.recording ? "true" : "false");
+    ntsShow.textContent = this.shows[this.channel];
+  },
+
+  recordMimeType() {
+    if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
+      return "audio/webm;codecs=opus";
+    }
+    if (MediaRecorder.isTypeSupported("audio/webm")) {
+      return "audio/webm";
+    }
+    return "";
+  },
+
+  play() {
+    const url = NTS_STREAMS[this.channel];
+    if (this.playing && !ntsAudio.paused && ntsAudio.src.includes(url)) {
+      return;
+    }
+
+    if (!ntsAudio.src.includes(url)) {
+      ntsAudio.src = url;
+    }
+
+    ntsAudio
+      .play()
+      .then(() => {
+        this.playing = true;
+        this.syncUi();
+        if (ntsAudio.captureStream) {
+          Sampler.startLive(ntsAudio.captureStream());
+        }
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") {
+          return;
+        }
+        Sampler.stopLive();
+        this.playing = false;
+        this.syncUi();
+      });
+  },
+
+  async pause() {
+    await this.stopRecord();
+    Sampler.stopLive();
+    ntsAudio.pause();
+    this.playing = false;
+    this.syncUi();
+  },
+
+  async refresh() {
+    await this.refreshShows();
+    const wasPlaying = this.playing;
+    ntsAudio.src = NTS_STREAMS[this.channel];
+    if (wasPlaying) {
+      this.playing = false;
+      this.play();
+    } else {
+      this.syncUi();
+    }
+  },
+
+  async setChannel(channel) {
+    if (this.channel === channel) {
+      return;
+    }
+    const wasPlaying = this.playing;
+    await this.stopRecord();
+    this.channel = channel;
+    if (wasPlaying) {
+      this.play();
+    } else {
+      this.syncUi();
+    }
+  },
+
+  waitUntilPlaying() {
+    if (!ntsAudio.paused && ntsAudio.readyState >= 2) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      const onPlaying = () => {
+        cleanup();
+        resolve();
+      };
+      const onError = () => {
+        cleanup();
+        reject(new Error("NTS stream failed"));
+      };
+      const cleanup = () => {
+        ntsAudio.removeEventListener("playing", onPlaying);
+        ntsAudio.removeEventListener("error", onError);
+      };
+      ntsAudio.addEventListener("playing", onPlaying);
+      ntsAudio.addEventListener("error", onError);
+    });
+  },
+
+  async toggleRecord() {
+    if (this.recording) {
+      await this.stopRecord();
+      return;
+    }
+    await this.startRecord();
+  },
+
+  async startRecord() {
+    if (!ntsAudio.captureStream) {
+      samplerHint.textContent = "Recording is not supported here";
+      return;
+    }
+
+    if (!this.playing) {
+      this.play();
+    }
+    try {
+      await this.waitUntilPlaying();
+    } catch {
+      this.recording = false;
+      this.syncUi();
+      return;
+    }
+
+    const stream = ntsAudio.captureStream();
+    const mimeType = this.recordMimeType();
+    this.chunks = [];
+    this.recorder = mimeType
+      ? new MediaRecorder(stream, { mimeType })
+      : new MediaRecorder(stream);
+
+    this.recorder.addEventListener("dataavailable", (event) => {
+      if (event.data.size > 0) {
+        this.chunks.push(event.data);
+      }
+    });
+    this.recorder.addEventListener(
+      "stop",
+      () => {
+        this.finishRecord();
+      },
+      { once: true }
+    );
+    this.recorder.start(250);
+    this.recording = true;
+    this.syncUi();
+  },
+
+  stopRecord() {
+    if (!this.recorder || this.recorder.state === "inactive") {
+      this.recording = false;
+      this.syncUi();
+      return Promise.resolve();
+    }
+
+    return new Promise((resolve) => {
+      this.recorder.addEventListener("stop", () => resolve(), { once: true });
+      this.recorder.stop();
+      this.recording = false;
+      this.syncUi();
+    });
+  },
+
+  async finishRecord() {
+    const type = this.recorder?.mimeType || "audio/webm";
+    const blob = new Blob(this.chunks, { type });
+    this.chunks = [];
+    this.recorder = null;
+
+    if (blob.size === 0) {
+      return;
+    }
+
+    const bytes = await blob.arrayBuffer();
+    const show = this.shows[this.channel];
+    await Sampler.loadBytes(bytes, `NTS ${this.channel} ${show}`);
+  },
+
+  async refreshShows() {
+    try {
+      const response = await fetch("https://www.nts.live/api/v2/live");
+      const data = await response.json();
+      for (const entry of data.results || []) {
+        this.shows[entry.channel_name] = this.showTitle(entry);
+      }
+      this.syncUi();
+    } catch {
+      // Keep last title if the live API is unreachable.
+    }
+  },
+};
+
+ntsPlay.addEventListener("click", () => {
+  if (Nts.playing) {
+    Nts.pause();
+  } else {
+    Nts.play();
+  }
+});
+ntsRefresh.addEventListener("click", () => Nts.refresh());
+ntsRecord.addEventListener("click", () => Nts.toggleRecord());
+document.querySelectorAll(".nts-channel").forEach((button) => {
+  button.addEventListener("click", () =>
+    Nts.setChannel(button.dataset.channel)
+  );
+});
+
+Nts.syncUi();
+Nts.refreshShows();
+setInterval(() => Nts.refreshShows(), 60000);

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'"
+      content="default-src 'self'; script-src 'self'; media-src https://*.ntslive.net https://*.radiomast.io; connect-src https://www.nts.live"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DAW</title>
@@ -111,6 +111,72 @@
         </div>
       </div>
     </main>
+    <section class="sampler-rack">
+      <aside class="nts" id="nts">
+        <div class="nts-label">NTS</div>
+        <div class="nts-channels">
+          <button
+            type="button"
+            class="nts-channel is-selected"
+            data-channel="1"
+          >
+            1
+          </button>
+          <button type="button" class="nts-channel" data-channel="2">2</button>
+        </div>
+        <div class="nts-controls">
+          <button
+            id="ntsPlay"
+            type="button"
+            aria-label="Play NTS"
+            aria-pressed="false"
+          >
+            <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4 2.5v11l10-5.5z" />
+            </svg>
+            <svg class="icon-pause" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="3" y="2.5" width="3.5" height="11" rx="0.5" />
+              <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.5" />
+            </svg>
+          </button>
+          <button id="ntsRefresh" type="button" aria-label="Refresh NTS">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M13 8a5 5 0 1 1-1.4-3.4M13 2.6v3.5h-3.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            id="ntsRecord"
+            type="button"
+            class="nts-record"
+            aria-label="Record NTS into sampler"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="5" />
+            </svg>
+          </button>
+        </div>
+        <p class="nts-show" id="ntsShow">Live</p>
+        <audio id="ntsAudio"></audio>
+      </aside>
+      <div class="sampler" id="sampler">
+        <div class="sampler-label">
+          Sampler
+          <span class="sampler-name" id="samplerName"></span>
+        </div>
+        <div class="sampler-drop" id="samplerDrop">
+          <canvas id="waveform"></canvas>
+          <p class="sampler-hint" id="samplerHint">Drop an audio file</p>
+        </div>
+      </div>
+    </section>
     <script src="renderer.js"></script>
   </body>
 </html>
