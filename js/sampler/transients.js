@@ -1,0 +1,153 @@
+import { samplerDrop, waveformCanvas, waveRatio } from "./dom.js";
+import { Library } from "../library.js";
+import { Pack } from "../pack.js";
+
+export const transientsApi = {
+  addTransientAt(ratio) {
+    if (!this.buffer || samplerDrop.classList.contains("is-live")) {
+      return;
+    }
+    const sample = Math.round(this.sampleAtRatio(ratio));
+    const minGap = Math.max(1, Math.floor(this.buffer.sampleRate * 0.01));
+    if (sample <= minGap || sample >= this.buffer.length - minGap) {
+      return;
+    }
+    if (this.transients.some((start) => Math.abs(start - sample) < minGap)) {
+      return;
+    }
+    this.manualTransients.push(sample);
+    this.manualTransients.sort((left, right) => left - right);
+    this.splitOnTransients();
+    this.selectedChunk = sample;
+    this.syncSlices();
+    this.draw();
+    this.storeMap();
+  },
+  hitTransientAt(clientX) {
+    if (!this.buffer || samplerDrop.classList.contains("is-live")) {
+      return null;
+    }
+    const rect = waveformCanvas.getBoundingClientRect();
+    if (rect.width <= 0) {
+      return null;
+    }
+    const sample = this.sampleAtRatio(waveRatio(clientX));
+    const { start, end } = this.viewRange();
+    const threshold = (8 / rect.width) * (end - start);
+    let best = null;
+    let bestDist = threshold;
+    for (let i = 0; i < this.transients.length; i += 1) {
+      const marker = this.markerSample(this.transients[i]);
+      if (marker <= 0) {
+        continue;
+      }
+      const dist = Math.abs(marker - sample);
+      if (dist <= bestDist) {
+        best = this.transients[i];
+        bestDist = dist;
+      }
+    }
+    return best;
+  },
+  markerSample(sample) {
+    if (this.dragTransient && sample === this.dragTransient.from) {
+      return this.dragTransient.current;
+    }
+    return sample;
+  },
+  dragBounds(from) {
+    const minGap = Math.max(1, Math.floor(this.buffer.sampleRate * 0.01));
+    const others = this.transients
+      .filter((sample) => sample !== from)
+      .sort((left, right) => left - right);
+    let min = minGap;
+    let max = this.buffer.length - minGap;
+    for (let i = 0; i < others.length; i += 1) {
+      if (others[i] < from) {
+        min = others[i] + minGap;
+      } else if (others[i] > from) {
+        max = others[i] - minGap;
+        break;
+      }
+    }
+    return { min, max };
+  },
+  beginTransientDrag(from) {
+    this.dragTransient = { from, current: from };
+    waveformCanvas.classList.add("is-dragging-marker");
+    this.draw();
+  },
+  moveTransientDrag(ratio) {
+    if (!this.dragTransient || !this.buffer) {
+      return;
+    }
+    const bounds = this.dragBounds(this.dragTransient.from);
+    this.dragTransient.current = Math.max(
+      bounds.min,
+      Math.min(bounds.max, Math.round(this.sampleAtRatio(ratio)))
+    );
+    this.draw();
+    this.syncChunkButtons();
+  },
+  endTransientDrag() {
+    if (!this.dragTransient) {
+      return false;
+    }
+    const { from, current } = this.dragTransient;
+    this.dragTransient = null;
+    waveformCanvas.classList.remove("is-dragging-marker");
+    if (from === current) {
+      this.draw();
+      return true;
+    }
+    this.manualTransients = this.manualTransients.filter(
+      (sample) => sample !== from
+    );
+    this.manualTransients.push(current);
+    this.manualTransients.sort((left, right) => left - right);
+    if (!this.suppressedTransients.includes(from)) {
+      this.suppressedTransients.push(from);
+    }
+    this.suppressedTransients = this.suppressedTransients.filter(
+      (sample) => sample !== current
+    );
+    if (this.selectedChunk === from) {
+      this.selectedChunk = current;
+    }
+    this.splitOnTransients();
+    if (Library.selectedId) {
+      Pack.relocate(Library.selectedId, from, current);
+    }
+    this.draw();
+    this.storeMap();
+    return true;
+  },
+  syncSlices() {
+    const status = document.getElementById("sliceStatus");
+    const slider = document.getElementById("sliceSensitivity");
+    if (slider) {
+      slider.disabled = !this.buffer;
+      slider.value = String(this.transientStep);
+    }
+    if (status) {
+      if (!this.buffer) {
+        status.textContent = "";
+      } else {
+        const count = Math.max(1, this.transients.length);
+        const label = count === 1 ? "1 slice" : `${count} slices`;
+        const key =
+          this.selectedChunk === null
+            ? null
+            : this.chunkKeys[this.selectedChunk];
+        if (this.selectedChunk === null) {
+          status.textContent = label;
+        } else if (key) {
+          status.textContent = `${label} · ${key.toUpperCase()}`;
+        } else {
+          status.textContent = `${label} · press a letter`;
+        }
+      }
+    }
+    this.syncChunkButtons();
+  },
+};

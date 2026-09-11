@@ -1,0 +1,370 @@
+import {
+  findTransientCandidates,
+  mixMono,
+  resolveTransients,
+} from "../audio.js";
+import { Sampler } from "../sampler/core.js";
+import { timelineEl } from "../timeline.js";
+import { Transport } from "../transport.js";
+
+export const clipsApi = {
+  findClip(trackId, clipId) {
+    return (
+      (this.clips[trackId] || []).find((clip) => clip.id === clipId) || null
+    );
+  },
+  farthestBeat() {
+    let maxBeat = Math.max(Transport.position, Transport.loopEnd);
+    this.ids.forEach((id) => {
+      (this.clips[id] || []).forEach((clip) => {
+        maxBeat = Math.max(maxBeat, clip.startBeat + this.clipBeats(clip));
+      });
+    });
+    return maxBeat;
+  },
+  clipEl(trackId, clipId) {
+    const { lane } = this.els(trackId);
+    return lane?.querySelector(`.track-clip[data-clip="${clipId}"]`) || null;
+  },
+  layoutClips() {
+    const beatWidth = this.beatWidth();
+    this.ids.forEach((id) => {
+      const { lane } = this.els(id);
+      if (!lane) {
+        return;
+      }
+      lane.querySelectorAll(".track-clip").forEach((el) => {
+        const clip = this.findClip(id, el.dataset.clip);
+        if (!clip) {
+          return;
+        }
+        el.style.left = `${clip.startBeat * beatWidth}px`;
+        el.style.width = `${Math.max(16, this.clipBeats(clip) * beatWidth)}px`;
+      });
+    });
+  },
+  redrawClip(trackId, clipId) {
+    const clip = this.findClip(trackId, clipId);
+    const el = this.clipEl(trackId, clipId);
+    const canvas = el?.querySelector("canvas");
+    if (clip && canvas) {
+      this.drawClipWave(canvas, clip);
+    }
+  },
+  drawClipWave(canvas, clip) {
+    this.prepareClipTransients(clip);
+    const buffer = clip.buffer;
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+    const height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "rgba(232, 93, 76, 0.55)";
+    const data = mixMono(buffer);
+    const points = this.clipWarpPoints(clip);
+    const startBeat = points[0].beat;
+    const totalBeats = Math.max(
+      0.0001,
+      points[points.length - 1].beat - startBeat
+    );
+    const mid = height / 2;
+    for (let x = 0; x < width; x += 1) {
+      const fromBeat = startBeat + (x / width) * totalBeats;
+      const toBeat = startBeat + ((x + 1) / width) * totalBeats;
+      const start = Math.floor(this.sampleAtBeat(clip, fromBeat, points));
+      const end = Math.max(
+        start + 1,
+        Math.floor(this.sampleAtBeat(clip, toBeat, points))
+      );
+      let max = 0;
+      for (let i = start; i < end && i < data.length; i += 1) {
+        const value = Math.abs(data[i]);
+        if (value > max) {
+          max = value;
+        }
+      }
+      const amp = Math.max(1, max * mid);
+      ctx.fillRect(x, mid - amp, 1, amp * 2);
+    }
+    this.drawClipTransients(ctx, clip, width, height, points);
+  },
+  prepareClipTransients(clip) {
+    if (!clip.warps) {
+      clip.warps = [];
+    }
+    if (!clip.buffer) {
+      return;
+    }
+    if (!clip.transientCandidates) {
+      clip.transientCandidates = findTransientCandidates(clip.buffer);
+    }
+    if (clip.transientStep == null) {
+      clip.transientStep = 1;
+    }
+    const auto = resolveTransients(
+      clip.transientCandidates,
+      clip.transientStep,
+      [],
+      []
+    );
+    const rate = clip.buffer.sampleRate;
+    const minGap = Math.max(1, Math.floor(rate * 0.01));
+    const from = clip.offset * rate;
+    const to = (clip.offset + clip.duration) * rate;
+    clip.warps = clip.warps.filter((warp) => !warp.auto);
+    auto.forEach((sample) => {
+      if (sample <= from + minGap || sample >= to - minGap) {
+        return;
+      }
+      if (clip.warps.some((warp) => Math.abs(warp.sample - sample) < minGap)) {
+        return;
+      }
+      clip.warps.push({
+        sample,
+        beat: this.beatOfSample(clip, sample),
+        auto: true,
+      });
+    });
+    clip.warps.sort((left, right) => left.sample - right.sample);
+  },
+  selectedClip() {
+    if (!this.selected) {
+      return null;
+    }
+    return this.findClip(this.selected.trackId, this.selected.clipId);
+  },
+  beatAtClientX(clientX) {
+    const rect = timelineEl.getBoundingClientRect();
+    return (timelineEl.scrollLeft + (clientX - rect.left)) / this.beatWidth();
+  },
+  snapBeat(beat) {
+    return Math.round(beat * 2) / 2;
+  },
+  drawClipTransients(ctx, clip, width, height, points) {
+    const warps = clip.warps || [];
+    if (warps.length === 0) {
+      return;
+    }
+    const startBeat = points[0].beat;
+    const totalBeats = Math.max(
+      0.0001,
+      points[points.length - 1].beat - startBeat
+    );
+    const mark = Math.max(2, Math.round(width / 700));
+    warps.forEach((warp) => {
+      const x = Math.floor(((warp.beat - startBeat) / totalBeats) * width);
+      if (x < 0 || x > width) {
+        return;
+      }
+      const dragging =
+        this.transientDrag &&
+        this.transientDrag.clipId === clip.id &&
+        warp.sample === this.transientDrag.sample;
+      ctx.fillStyle = dragging ? "#f2e6a8" : "rgba(232, 210, 120, 0.9)";
+      ctx.fillRect(x, 0, dragging ? mark + 1 : mark, height);
+    });
+  },
+  clipSampleAtX(clip, el, clientX) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) {
+      return 0;
+    }
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const points = this.clipWarpPoints(clip);
+    const beat =
+      points[0].beat +
+      ratio * (points[points.length - 1].beat - points[0].beat);
+    return Math.round(this.sampleAtBeat(clip, beat, points));
+  },
+  hitClipTransient(clip, el, clientX) {
+    this.prepareClipTransients(clip);
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) {
+      return null;
+    }
+    const points = this.clipWarpPoints(clip);
+    const totalBeats = Math.max(
+      0.0001,
+      points[points.length - 1].beat - points[0].beat
+    );
+    const x = clientX - rect.left;
+    const threshold = 8;
+    let best = null;
+    let bestDist = threshold;
+    (clip.warps || []).forEach((warp) => {
+      const markerX = ((warp.beat - points[0].beat) / totalBeats) * rect.width;
+      const dist = Math.abs(markerX - x);
+      if (dist <= bestDist) {
+        best = warp.sample;
+        bestDist = dist;
+      }
+    });
+    return best;
+  },
+  addClipTransient(clip, sample) {
+    this.prepareClipTransients(clip);
+    const rate = clip.buffer.sampleRate;
+    const minGap = Math.max(1, Math.floor(rate * 0.01));
+    const from = clip.offset * rate + minGap;
+    const to = (clip.offset + clip.duration) * rate - minGap;
+    if (sample <= from || sample >= to) {
+      return;
+    }
+    if (
+      (clip.warps || []).some((warp) => Math.abs(warp.sample - sample) < minGap)
+    ) {
+      return;
+    }
+    clip.warps.push({
+      sample,
+      beat: this.beatOfSample(clip, sample),
+    });
+    clip.warps.sort((left, right) => left.sample - right.sample);
+  },
+  setSelectedTransientStep(step) {
+    const clip = this.selectedClip();
+    if (!clip) {
+      return false;
+    }
+    this.prepareClipTransients(clip);
+    clip.transientStep = Math.min(3, Math.max(1, Number(step) || 1));
+    this.prepareClipTransients(clip);
+    this.redrawClip(this.selected.trackId, this.selected.clipId);
+    return true;
+  },
+  syncTransientSlider() {
+    const slider = document.getElementById("sliceSensitivity");
+    if (!slider) {
+      return;
+    }
+    const clip = this.selectedClip();
+    if (clip) {
+      this.prepareClipTransients(clip);
+      slider.disabled = false;
+      slider.value = String(clip.transientStep);
+      return;
+    }
+    Sampler.syncSlices();
+  },
+  addClip(trackId, buffer, startBeat) {
+    const id = `c${this.nextClip}`;
+    this.nextClip += 1;
+    const clip = {
+      id,
+      buffer,
+      startBeat,
+      offset: 0,
+      duration: buffer.duration,
+      rate: 1,
+      warps: [],
+    };
+    this.prepareClipTransients(clip);
+    this.clips[trackId].push(clip);
+    const { lane, header } = this.els(trackId);
+    if (header.classList.contains("is-folded")) {
+      this.toggleFold(trackId);
+    }
+    const el = document.createElement("div");
+    el.className = "track-clip";
+    el.dataset.clip = id;
+    const canvas = document.createElement("canvas");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "track-clip-remove";
+    remove.setAttribute("aria-label", "Delete clip");
+    remove.textContent = "×";
+    remove.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const current = el.closest(".track-lane")?.dataset.track;
+      if (current) {
+        this.selectClip(current, id);
+        this.removeSelected();
+      }
+    });
+    const left = document.createElement("span");
+    left.className = "track-clip-trim is-left";
+    const right = document.createElement("span");
+    right.className = "track-clip-trim is-right";
+    el.append(canvas, left, right, remove);
+    el.addEventListener("pointerdown", (event) => {
+      const current = el.closest(".track-lane")?.dataset.track;
+      if (current) {
+        this.startClipDrag(event, current, id);
+      }
+    });
+    el.addEventListener("dblclick", (event) => {
+      if (event.target.closest(".track-clip-remove, .track-clip-trim")) {
+        return;
+      }
+      const current = el.closest(".track-lane")?.dataset.track;
+      const currentClip = current ? this.findClip(current, id) : null;
+      if (!currentClip) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      this.addClipTransient(
+        currentClip,
+        this.clipSampleAtX(currentClip, el, event.clientX)
+      );
+      this.redrawClip(current, id);
+    });
+    el.addEventListener("pointermove", (event) => {
+      if (this.clipDrag || this.transientDrag) {
+        return;
+      }
+      const current = el.closest(".track-lane")?.dataset.track;
+      const currentClip = current ? this.findClip(current, id) : null;
+      el.classList.toggle(
+        "is-over-marker",
+        Boolean(
+          currentClip &&
+          this.hitClipTransient(currentClip, el, event.clientX) !== null
+        )
+      );
+    });
+    el.addEventListener("pointerleave", () => {
+      if (!this.transientDrag) {
+        el.classList.remove("is-over-marker");
+      }
+    });
+    lane.append(el);
+    this.layoutClips();
+    this.selectClip(trackId, id);
+    requestAnimationFrame(() => this.drawClipWave(canvas, clip));
+  },
+  selectClip(trackId, clipId) {
+    this.selected =
+      trackId && clipId ? { trackId: String(trackId), clipId } : null;
+    if (this.selected) {
+      this.setActive(this.selected.trackId);
+    }
+    document.querySelectorAll(".track-clip").forEach((el) => {
+      el.classList.toggle(
+        "is-selected",
+        Boolean(this.selected && el.dataset.clip === this.selected.clipId)
+      );
+    });
+    this.syncTransientSlider();
+  },
+  removeSelected() {
+    if (!this.selected) {
+      return;
+    }
+    const { trackId, clipId } = this.selected;
+    this.clips[trackId] = (this.clips[trackId] || []).filter(
+      (clip) => clip.id !== clipId
+    );
+    const { lane } = this.els(trackId);
+    lane?.querySelector(`.track-clip[data-clip="${clipId}"]`)?.remove();
+    this.selected = null;
+    this.syncTransientSlider();
+    if (Transport.state === "playing") {
+      this.startPlayback();
+    }
+  },
+};

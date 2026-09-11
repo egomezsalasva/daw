@@ -63,6 +63,50 @@ body {
   cursor: default;
 }
 
+.transport #trackRecord.is-recording {
+  background: #3a1816;
+  border-color: #e85d4c;
+  animation: nts-record-pulse 1s ease-in-out infinite;
+}
+
+.transport-tempo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.transport-tempo input {
+  width: 52px;
+  height: 32px;
+  padding: 0 6px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.transport-tempo input:focus {
+  outline: none;
+  border-color: #5a5a5a;
+}
+
+.transport-tempo span {
+  color: #8a8a8a;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.transport #metronome.is-active,
+.transport #loopToggle.is-active {
+  background: #243324;
+  border-color: #4a7a4a;
+  color: #d8f0d0;
+}
+
 .position {
   font-variant-numeric: tabular-nums;
   font-size: 20px;
@@ -485,7 +529,7 @@ body {
 
 .track-header {
   display: flex;
-  flex: 0 0 calc((100% - 28px) / 4);
+  flex: 0 0 28px;
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -493,6 +537,13 @@ body {
   color: #b0b0b0;
   font-size: 13px;
   cursor: pointer;
+}
+
+.track-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .track-header:not(.is-active),
@@ -598,6 +649,7 @@ body.is-resizing-track .track-lane {
   min-height: 100%;
   height: auto;
   --beat-width: 40px;
+  --eighth-width: 20px;
   --bar-width: 160px;
 }
 
@@ -611,6 +663,24 @@ body.is-resizing-track .track-lane {
     #2e2e2e calc(var(--beat-width) - 1px),
     #2e2e2e var(--beat-width)
   );
+}
+
+.timeline-inner.show-eighths .ruler {
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--beat-width) - 1px),
+      #2e2e2e calc(var(--beat-width) - 1px),
+      #2e2e2e var(--beat-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--eighth-width) - 1px),
+      #222 calc(var(--eighth-width) - 1px),
+      #222 var(--eighth-width)
+    );
 }
 
 .ruler-bar {
@@ -632,8 +702,125 @@ body.is-resizing-track .track-lane {
   flex: 0 0 auto;
 }
 
+.add-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  margin-top: auto;
+  border: none;
+  border-top: 1px solid #2a2a2a;
+  background: #181818;
+  color: #8a8a8a;
+  font-family: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.add-track:hover {
+  background: #222;
+  color: #e8e8e8;
+}
+
+.track-header.is-recording .track-title {
+  color: #e85d4c;
+}
+
+.track-clip {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  overflow: hidden;
+  border: 1px solid #c45a4c;
+  border-radius: 3px;
+  background: #3a1816;
+  cursor: grab;
+}
+
+.track-clip.is-selected {
+  border-color: #e8d57a;
+  box-shadow: inset 0 0 0 1px #e8d57a;
+  z-index: 1;
+}
+
+.track-clip.is-dragging {
+  cursor: grabbing;
+  opacity: 0.92;
+}
+
+.track-clip-trim {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  z-index: 2;
+  cursor: ew-resize;
+}
+
+.track-clip.is-selected .track-clip-trim {
+  display: block;
+}
+
+.track-clip-trim.is-left {
+  left: 0;
+}
+
+.track-clip-trim.is-right {
+  right: 0;
+}
+
+body.is-dragging-clip {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.track-clip.is-over-marker {
+  cursor: grab;
+}
+
+body.is-dragging-clip-marker {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.track-clip canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.track-clip-remove {
+  display: none;
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 45%);
+  color: #c8c8c8;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.track-clip.is-selected .track-clip-remove {
+  display: flex;
+}
+
+.track-clip-remove:hover {
+  background: #3a1816;
+  color: #e85d4c;
+}
+
 .track-lane {
-  flex: 0 0 25%;
+  flex: 0 0 28px;
   cursor: pointer;
   background-color: #141414;
   background-image:
@@ -651,6 +838,73 @@ body.is-resizing-track .track-lane {
       #252525 calc(var(--beat-width) - 1px),
       #252525 var(--beat-width)
     );
+}
+
+.timeline-inner.show-eighths .track-lane {
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--bar-width) - 1px),
+      #3a3a3a calc(var(--bar-width) - 1px),
+      #3a3a3a var(--bar-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--beat-width) - 1px),
+      #252525 calc(var(--beat-width) - 1px),
+      #252525 var(--beat-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--eighth-width) - 1px),
+      #1c1c1c calc(var(--eighth-width) - 1px),
+      #1c1c1c var(--eighth-width)
+    );
+}
+
+.loop-region {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgb(74 122 74 / 14%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.loop-bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 28px;
+  background: rgb(74 122 74 / 42%);
+  pointer-events: auto;
+  cursor: grab;
+  z-index: 3;
+}
+
+.loop-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.loop-handle.is-left {
+  left: 0;
+}
+
+.loop-handle.is-right {
+  right: 0;
+}
+
+body.is-dragging-loop {
+  cursor: ew-resize;
+  user-select: none;
 }
 
 .playhead {
@@ -804,6 +1058,7 @@ body.is-resizing-track .track-lane {
   display: flex;
 }
 
+.letter-key,
 .pitch-key {
   position: relative;
   flex: 1;
@@ -818,6 +1073,11 @@ body.is-resizing-track .track-lane {
   font-size: 8px;
   line-height: 1;
   cursor: pointer;
+}
+
+.letter-key {
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .pitch-key.is-selected {
@@ -843,6 +1103,7 @@ body.is-resizing-track .track-lane {
   color: #8a8a8a;
 }
 
+.letter-key.is-playing,
 .pitch-key.is-playing {
   background: #243324;
   border-color: #4a7a4a;
@@ -850,10 +1111,12 @@ body.is-resizing-track .track-lane {
   color: #d8f0d0;
 }
 
+.letter-key:hover,
 .pitch-key:hover {
   background: #353535;
 }
 
+.letter-key.is-playing:hover,
 .pitch-key.is-playing:hover {
   background: #2c3c2c;
 }

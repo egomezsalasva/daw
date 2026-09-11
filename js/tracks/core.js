@@ -1,0 +1,17 @@
+export const Tracks = {
+  ids: ["1", "2"],
+  nextId: 3,
+  nextClip: 1,
+  activeId: "1",
+  heights: { 1: 80, 2: 80 },
+  clips: { 1: [], 2: [] },
+  recording: false,
+  recordStartBeat: 0,
+  recorder: null,
+  chunks: [],
+  dest: null,
+  playSources: [],
+  selected: null,
+  clipDrag: null,
+  transientDrag: null,
+};

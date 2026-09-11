@@ -1,0 +1,31 @@
+import { Sampler } from "./core.js";
+import { contextApi } from "./context.js";
+import { drawApi } from "./draw.js";
+import { keysApi } from "./keys.js";
+import { loadApi } from "./load.js";
+import { mapApi } from "./map.js";
+import { playbackApi } from "./playback.js";
+import { transientsApi } from "./transients.js";
+import { viewApi } from "./view.js";
+
+Object.assign(
+  Sampler,
+  contextApi,
+  loadApi,
+  mapApi,
+  viewApi,
+  transientsApi,
+  drawApi,
+  keysApi,
+  playbackApi
+);
+
+export { Sampler } from "./core.js";
+export {
+  samplerDrop,
+  samplerHint,
+  samplerName,
+  samplerRecDot,
+  samplerTime,
+} from "./dom.js";
+export { bindSampler, buildPitchKeys } from "./bind.js";

@@ -1,0 +1,114 @@
+import { filterTransients, findTransientCandidates } from "../audio.js";
+import { Library } from "../library.js";
+import { Pack } from "../pack.js";
+
+export const mapApi = {
+  exportMap() {
+    return {
+      transientStep: this.transientStep,
+      manualTransients: this.manualTransients.slice(),
+      suppressedTransients: this.suppressedTransients.slice(),
+      chunkKeys: { ...this.chunkKeys },
+      pitchKeys: Object.fromEntries(
+        Object.entries(this.pitchKeys).map(([letter, binding]) => [
+          letter,
+          {
+            start: Number(binding.start),
+            semitone: Number(binding.semitone),
+          },
+        ])
+      ),
+    };
+  },
+  applyMap(map) {
+    if (!map) {
+      return;
+    }
+    this.transientStep = Math.min(
+      3,
+      Math.max(1, Number(map.transientStep) || 1)
+    );
+    this.manualTransients = Array.isArray(map.manualTransients)
+      ? map.manualTransients.map(Number)
+      : [];
+    this.suppressedTransients = Array.isArray(map.suppressedTransients)
+      ? map.suppressedTransients.map(Number)
+      : [];
+    this.chunkKeys = { ...(map.chunkKeys || {}) };
+    this.pitchKeys = {};
+    Object.entries(map.pitchKeys || {}).forEach(([letter, binding]) => {
+      if (letter && binding) {
+        this.pitchKeys[letter] = {
+          start: Number(binding.start),
+          semitone: Number(binding.semitone),
+        };
+      }
+    });
+    this.splitOnTransients();
+    this.syncPitchKeys();
+    this.draw();
+  },
+  storeMap() {
+    Library.stash();
+  },
+  splitOnTransients() {
+    if (!this.buffer) {
+      this.transientCandidates = [];
+      this.transientBuffer = null;
+      this.transients = [];
+      this.syncSlices();
+      return;
+    }
+    if (this.transientBuffer !== this.buffer) {
+      this.transientCandidates = findTransientCandidates(this.buffer);
+      this.transientBuffer = this.buffer;
+      this.selectedChunk = null;
+      this.chunkKeys = {};
+      this.selectedPitch = null;
+      this.pitchKeys = {};
+      this.manualTransients = [];
+      this.suppressedTransients = [];
+      this.resetView();
+    }
+    const skipped = new Set(this.suppressedTransients);
+    const auto = filterTransients(this.transientCandidates, this.transientStep);
+    const starts = new Set();
+    auto.forEach((sample) => {
+      if (!skipped.has(sample)) {
+        starts.add(sample);
+      }
+    });
+    this.manualTransients.forEach((sample) => starts.add(sample));
+    this.transients = [...starts].sort((left, right) => left - right);
+    const ranges = this.sliceRanges();
+    if (
+      this.selectedChunk !== null &&
+      !ranges.some((range) => range.start === this.selectedChunk)
+    ) {
+      this.selectedChunk = null;
+    }
+    const liveStarts = new Set(ranges.map((range) => range.start));
+    Object.keys(this.chunkKeys).forEach((key) => {
+      if (!liveStarts.has(Number(key))) {
+        delete this.chunkKeys[key];
+      }
+    });
+    Object.keys(this.pitchKeys).forEach((letter) => {
+      if (!liveStarts.has(this.pitchKeys[letter].start)) {
+        delete this.pitchKeys[letter];
+      }
+    });
+    this.syncSlices();
+    this.syncPitchKeys();
+  },
+  setTransientStep(step) {
+    this.transientStep = Math.min(3, Math.max(1, Number(step) || 1));
+    this.splitOnTransients();
+    if (Library.selectedId) {
+      Pack.refreshEnds(Library.selectedId);
+      this.pullFromPack();
+    }
+    this.draw();
+    this.storeMap();
+  },
+};

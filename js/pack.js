@@ -1,0 +1,411 @@
+import { Library } from "./library.js";
+import { Sampler } from "./sampler/core.js";
+
+export const Pack = {
+  name: "",
+  keys: {},
+
+  get(letter) {
+    return this.keys[letter] || null;
+  },
+
+  letterFor(takeId, start, semitone, pitched) {
+    return (
+      Object.keys(this.keys).find((letter) => {
+        const binding = this.keys[letter];
+        return (
+          binding.takeId === String(takeId) &&
+          binding.start === start &&
+          binding.semitone === semitone &&
+          Boolean(binding.pitched) === Boolean(pitched)
+        );
+      }) || null
+    );
+  },
+
+  assign(letter, binding) {
+    this.keys[letter] = {
+      takeId: String(binding.takeId),
+      start: Number(binding.start),
+      end: Number(binding.end),
+      semitone: Number(binding.semitone) || 0,
+      pitched: Boolean(binding.pitched),
+    };
+    Sampler.pullFromPack();
+  },
+
+  importTake(takeId, map, buffer) {
+    const ranges = buffer
+      ? Sampler.rangesFromMap(buffer, map)
+      : Sampler.sliceRanges();
+    const endOf = (start) =>
+      ranges.find((range) => range.start === start)?.end ?? start;
+    Object.entries(map?.chunkKeys || {}).forEach(([start, letter]) => {
+      const key = String(letter || "").toLowerCase();
+      if (!key || key.length !== 1 || this.keys[key]) {
+        return;
+      }
+      const sample = Number(start);
+      this.keys[key] = {
+        takeId: String(takeId),
+        start: sample,
+        end: endOf(sample),
+        semitone: 0,
+        pitched: false,
+      };
+    });
+    Object.entries(map?.pitchKeys || {}).forEach(([letter, binding]) => {
+      const key = String(letter || "").toLowerCase();
+      if (!key || key.length !== 1 || this.keys[key] || !binding) {
+        return;
+      }
+      const sample = Number(binding.start);
+      this.keys[key] = {
+        takeId: String(takeId),
+        start: sample,
+        end: endOf(sample),
+        semitone: Number(binding.semitone) || 0,
+        pitched: true,
+      };
+    });
+  },
+
+  remove(takeId, start, semitone, pitched) {
+    const letter = this.letterFor(takeId, start, semitone, pitched);
+    if (letter) {
+      delete this.keys[letter];
+      Sampler.pullFromPack();
+    }
+  },
+
+  relocate(takeId, from, to) {
+    Object.values(this.keys).forEach((binding) => {
+      if (binding.takeId === String(takeId) && binding.start === from) {
+        binding.start = to;
+      }
+    });
+    this.refreshEnds(takeId);
+    Sampler.pullFromPack();
+  },
+
+  refreshEnds(takeId) {
+    if (Library.selectedId !== String(takeId)) {
+      return;
+    }
+    const ranges = Sampler.sliceRanges();
+    Object.values(this.keys).forEach((binding) => {
+      if (binding.takeId !== String(takeId)) {
+        return;
+      }
+      const range = ranges.find((entry) => entry.start === binding.start);
+      if (range) {
+        binding.end = range.end;
+      }
+    });
+  },
+
+  dropTake(takeId) {
+    const id = String(takeId);
+    Object.keys(this.keys).forEach((letter) => {
+      if (this.keys[letter].takeId === id) {
+        delete this.keys[letter];
+      }
+    });
+  },
+
+  play(letter) {
+    const binding = this.get(letter);
+    if (!binding) {
+      return false;
+    }
+    const item = Library.items.find((entry) => entry.id === binding.takeId);
+    if (!item?.buffer) {
+      return false;
+    }
+    return Sampler.playBinding(item, binding);
+  },
+
+  apply(data) {
+    this.name = data?.name || "";
+    this.keys = {};
+    Object.entries(data?.keys || {}).forEach(([letter, binding]) => {
+      if (letter.length !== 1 || !binding) {
+        return;
+      }
+      this.keys[letter.toLowerCase()] = {
+        takeId: String(binding.takeId),
+        start: Number(binding.start),
+        end: Number(binding.end),
+        semitone: Number(binding.semitone) || 0,
+        pitched: Boolean(binding.pitched) || Number(binding.semitone) !== 0,
+      };
+    });
+    this.applyMaps(data?.maps);
+    const current = Library.items.find(
+      (item) => item.id === Library.selectedId
+    );
+    if (current?.map) {
+      Sampler.applyMap(current.map);
+    }
+    Sampler.pullFromPack();
+  },
+
+  snapshotMaps() {
+    Library.stash();
+    const maps = {};
+    Library.items.forEach((item) => {
+      const map = item.map || {};
+      maps[item.id] = {
+        transientStep: Number(map.transientStep) || 1,
+        manualTransients: Array.isArray(map.manualTransients)
+          ? map.manualTransients.map(Number)
+          : [],
+        suppressedTransients: Array.isArray(map.suppressedTransients)
+          ? map.suppressedTransients.map(Number)
+          : [],
+      };
+    });
+    return maps;
+  },
+
+  applyMaps(maps) {
+    if (!maps || typeof maps !== "object") {
+      return;
+    }
+    Library.items.forEach((item) => {
+      const snap = maps[item.id] || maps[String(item.id)];
+      if (!snap) {
+        return;
+      }
+      item.map = {
+        ...(item.map || {}),
+        transientStep: Math.min(
+          3,
+          Math.max(1, Number(snap.transientStep) || 1)
+        ),
+        manualTransients: Array.isArray(snap.manualTransients)
+          ? snap.manualTransients.map(Number)
+          : [],
+        suppressedTransients: Array.isArray(snap.suppressedTransients)
+          ? snap.suppressedTransients.map(Number)
+          : [],
+      };
+      window.daw?.library?.saveMeta({
+        id: item.id,
+        map: item.map,
+      });
+    });
+  },
+
+  openSave() {
+    const modal = document.getElementById("packSaveModal");
+    const input = document.getElementById("packNameInput");
+    input.value = this.name || "";
+    modal.showModal();
+    input.focus();
+    input.select();
+  },
+
+  async saveNamed() {
+    const modal = document.getElementById("packSaveModal");
+    const input = document.getElementById("packNameInput");
+    const name = input.value.trim();
+    if (!name || !window.daw?.pack) {
+      return;
+    }
+    const saved = await window.daw.pack.save({
+      name,
+      keys: this.keys,
+      maps: this.snapshotMaps(),
+    });
+    if (saved) {
+      this.name = name;
+      modal.close();
+    }
+  },
+
+  closeSave() {
+    document.getElementById("packSaveModal").close();
+  },
+
+  pendingRemoveName: null,
+
+  async openLoader() {
+    if (!window.daw?.pack) {
+      return;
+    }
+    const names = await window.daw.pack.list();
+    const list = document.getElementById("packList");
+    const modal = document.getElementById("packLoadModal");
+    list.replaceChildren();
+    if (names.length === 0) {
+      const empty = document.createElement("li");
+      empty.textContent = "No saved packs";
+      empty.style.cursor = "default";
+      list.append(empty);
+    }
+    names.forEach((name) => {
+      const row = document.createElement("li");
+      const title = document.createElement("span");
+      title.className = "pack-list-name";
+      title.textContent = name;
+      const bin = document.createElement("button");
+      bin.type = "button";
+      bin.className = "audio-item-remove";
+      bin.setAttribute("aria-label", `Remove ${name}`);
+      bin.innerHTML =
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4l.5 1.5H14v1.5H2V3.5h3.5L6 2zm1 4.5V12h1.5V6.5H7zm2.5 0V12H11V6.5h-1.5zM4.5 6.5H6V12H4.5V6.5zM3 13.5h10V5H3v8.5z"/></svg>';
+      bin.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.askRemove(name);
+      });
+      row.append(title, bin);
+      row.addEventListener("click", async () => {
+        const data = await window.daw.pack.load(name);
+        if (data) {
+          this.apply(data);
+        }
+        modal.close();
+      });
+      list.append(row);
+    });
+    if (!modal.open) {
+      modal.showModal();
+    }
+  },
+
+  askRemove(name) {
+    this.pendingRemoveName = name;
+    document.getElementById("packDeleteMessage").textContent =
+      `Remove ${name}?`;
+    document.getElementById("packDeleteModal").showModal();
+  },
+
+  cancelRemove() {
+    this.pendingRemoveName = null;
+    const modal = document.getElementById("packDeleteModal");
+    if (modal.open) {
+      modal.close();
+    }
+  },
+
+  async confirmRemove() {
+    const name = this.pendingRemoveName;
+    this.pendingRemoveName = null;
+    const modal = document.getElementById("packDeleteModal");
+    if (modal.open) {
+      modal.close();
+    }
+    if (!name || !window.daw?.pack) {
+      return;
+    }
+    await window.daw.pack.remove(name);
+    if (this.name === name) {
+      this.name = "";
+    }
+    await this.openLoader();
+  },
+
+  askReset() {
+    document.getElementById("packResetModal").showModal();
+  },
+
+  closeReset() {
+    const modal = document.getElementById("packResetModal");
+    if (modal.open) {
+      modal.close();
+    }
+  },
+
+  takeInKeys(takeId, keys) {
+    const id = String(takeId);
+    return Object.values(keys || {}).some(
+      (binding) => String(binding.takeId) === id
+    );
+  },
+
+  async packsUsingTake(takeId) {
+    const names = [];
+    if (this.takeInKeys(takeId, this.keys)) {
+      names.push(this.name || "the current pack");
+    }
+    if (!window.daw?.pack) {
+      return names;
+    }
+    const saved = await window.daw.pack.list();
+    for (const name of saved) {
+      if (names.includes(name)) {
+        continue;
+      }
+      const data = await window.daw.pack.load(name);
+      if (this.takeInKeys(takeId, data?.keys)) {
+        names.push(name);
+      }
+    }
+    return names;
+  },
+
+  reset() {
+    this.closeReset();
+    this.keys = {};
+    this.name = "";
+    Sampler.selectedPitch = null;
+    Library.items.forEach((item) => {
+      if (!item.map) {
+        return;
+      }
+      item.map.chunkKeys = {};
+      item.map.pitchKeys = {};
+      window.daw?.library?.saveMeta({
+        id: item.id,
+        map: item.map,
+      });
+    });
+    Sampler.pullFromPack();
+    Sampler.storeMap();
+  },
+};
+
+export function bindPack() {
+  document.getElementById("packSave").addEventListener("click", () => {
+    Pack.openSave();
+  });
+  document.getElementById("packLoad").addEventListener("click", () => {
+    Pack.openLoader();
+  });
+  document.getElementById("packReset").addEventListener("click", () => {
+    Pack.askReset();
+  });
+  document.getElementById("packResetCancel").addEventListener("click", () => {
+    Pack.closeReset();
+  });
+  document.getElementById("packResetOk").addEventListener("click", () => {
+    Pack.reset();
+  });
+  document.getElementById("packSaveOk").addEventListener("click", () => {
+    Pack.saveNamed();
+  });
+  document.getElementById("packSaveCancel").addEventListener("click", () => {
+    Pack.closeSave();
+  });
+  document
+    .getElementById("packNameInput")
+    .addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        Pack.saveNamed();
+      }
+    });
+  document.getElementById("packLoadClose").addEventListener("click", () => {
+    document.getElementById("packLoadModal").close();
+  });
+  document.getElementById("packDeleteCancel").addEventListener("click", () => {
+    Pack.cancelRemove();
+  });
+  document.getElementById("packDeleteOk").addEventListener("click", () => {
+    Pack.confirmRemove();
+  });
+  document.getElementById("packDeleteModal").addEventListener("cancel", () => {
+    Pack.pendingRemoveName = null;
+  });
+}

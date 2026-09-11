@@ -1,0 +1,145 @@
+import { AUDIO_NAME } from "../constants.js";
+import { Library } from "../library.js";
+import { formatSeconds } from "../util.js";
+import {
+  samplerDrop,
+  samplerHint,
+  samplerName,
+  samplerRecDot,
+  samplerTime,
+} from "./dom.js";
+
+export const loadApi = {
+  isAudioFile(file) {
+    return file.type.startsWith("audio/") || AUDIO_NAME.test(file.name);
+  },
+  loadBuffer(buffer, name, duration) {
+    Library.stash();
+    this.buffer = buffer;
+    this.sampleName = name;
+    this.preferSample = true;
+    this.previewSamples = null;
+    this.previewPeaks = null;
+    this.cachedPeaks = null;
+    const length = duration ?? buffer.duration;
+    samplerTime.textContent = formatSeconds(length);
+    const item = Library.add({
+      buffer,
+      name,
+      peaks: this.previewPeaks ? this.previewPeaks.slice() : null,
+      duration: length,
+    });
+    this.sampleName = item.name;
+    this.showRecorded();
+  },
+  showRecorded() {
+    if (this.liveRaf !== null) {
+      cancelAnimationFrame(this.liveRaf);
+      this.liveRaf = null;
+    }
+    samplerDrop.classList.remove("is-live", "is-recording");
+    samplerDrop.classList.add("has-sample");
+    samplerName.textContent = this.sampleName;
+    if (!samplerTime.textContent) {
+      samplerTime.textContent = this.buffer
+        ? formatSeconds(this.buffer.duration)
+        : "";
+    }
+    samplerHint.textContent = "Drop an audio file";
+    const status = document.getElementById("sampleStatus");
+    if (status) {
+      status.textContent = this.sampleName;
+    }
+    this.syncTransport();
+    this.splitOnTransients();
+    this.draw();
+    Library.applyCurrent();
+  },
+  beginCapture() {
+    this.stopPlayback();
+    this.preferSample = false;
+    this.previewSamples = [];
+    this.previewPeaks = [];
+    this.cachedPeaks = null;
+    this.transients = [];
+    this.transientCandidates = [];
+    this.transientBuffer = null;
+    this.selectedChunk = null;
+    this.chunkKeys = {};
+    this.selectedPitch = null;
+    this.pitchKeys = {};
+    this.manualTransients = [];
+    this.suppressedTransients = [];
+    this.dragTransient = null;
+    this.resetView();
+    this.syncSlices();
+    this.syncPitchKeys();
+  },
+  clear(message) {
+    this.buffer = null;
+    this.sampleName = "";
+    this.preferSample = false;
+    this.previewSamples = null;
+    this.previewPeaks = null;
+    this.cachedPeaks = null;
+    this.transients = [];
+    this.transientCandidates = [];
+    this.transientBuffer = null;
+    this.selectedChunk = null;
+    this.chunkKeys = {};
+    this.selectedPitch = null;
+    this.pitchKeys = {};
+    this.manualTransients = [];
+    this.suppressedTransients = [];
+    this.dragTransient = null;
+    this.resetView();
+    if (!samplerDrop.classList.contains("is-live")) {
+      samplerName.textContent = "";
+    }
+    samplerTime.textContent = "";
+    samplerRecDot.hidden = true;
+    samplerDrop.classList.remove("has-sample", "is-recording");
+    samplerHint.textContent = message;
+    const status = document.getElementById("sampleStatus");
+    if (status) {
+      status.textContent = "No recording yet";
+    }
+    this.stopPlayback();
+    this.syncTransport();
+    this.syncSlices();
+    this.syncPitchKeys();
+    this.draw();
+  },
+  bufferFromPreview() {
+    const samples = this.previewSamples;
+    if (!samples || samples.length === 0) {
+      return null;
+    }
+    const ctx = this.context();
+    const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
+    buffer.getChannelData(0).set(Float32Array.from(samples));
+    return buffer;
+  },
+  async loadFile(file) {
+    if (!this.isAudioFile(file)) {
+      this.clear("Drop an audio file");
+      return;
+    }
+
+    const bytes = await file.arrayBuffer();
+    await this.loadBytes(bytes, file.name);
+  },
+  async loadBytes(bytes, name, duration) {
+    try {
+      const buffer = await this.context().decodeAudioData(bytes.slice(0));
+      this.loadBuffer(buffer, name, duration);
+    } catch {
+      const preview = this.bufferFromPreview();
+      if (preview) {
+        this.loadBuffer(preview, name, duration);
+        return;
+      }
+      this.clear("Could not read that file");
+    }
+  },
+};
