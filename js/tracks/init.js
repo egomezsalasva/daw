@@ -12,6 +12,10 @@ export const initApi = {
     document.getElementById("trackRecord").addEventListener("click", () => {
       this.toggleRecord();
     });
+    document.getElementById("trackRecordMode").addEventListener("click", () => {
+      this.toggleKeyRecordMode();
+    });
+    this.syncRecordUi();
     window.addEventListener("pointermove", (event) => this.moveClipDrag(event));
     window.addEventListener("pointerup", (event) => this.endClipDrag(event));
     window.addEventListener("pointercancel", (event) =>

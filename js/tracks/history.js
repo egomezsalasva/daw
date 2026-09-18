@@ -20,6 +20,7 @@ export const historyApi = {
           offset: clip.offset,
           duration: clip.duration,
           rate: clip.rate || 1,
+          z: clip.z || 0,
           warps: (clip.warps || []).map((warp) => ({ ...warp })),
           transientStep: clip.transientStep == null ? 1 : clip.transientStep,
         };
@@ -124,6 +125,7 @@ export const historyApi = {
     clip.offset = entry.offset;
     clip.duration = entry.duration;
     clip.rate = entry.rate || 1;
+    clip.z = entry.z || 0;
     clip.warps = (entry.warps || []).map((warp) => ({ ...warp }));
     clip.transientStep = entry.transientStep == null ? 1 : entry.transientStep;
     this.layoutClips();
@@ -172,6 +174,7 @@ export const historyApi = {
             offset: entry.offset,
             duration: entry.duration,
             rate: entry.rate || 1,
+            z: entry.z || 0,
             // Exact warp beats from the snapshot — do not regenerate here.
             warps: (entry.warps || []).map((warp) => ({ ...warp })),
             transientStep:

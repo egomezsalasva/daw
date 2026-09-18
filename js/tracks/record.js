@@ -19,6 +19,24 @@ function mergePcmChunks(chunks, sampleRate) {
   return buffer;
 }
 
+/** Subtract [cutStart, cutEnd) from a list of beat ranges. */
+function subtractRanges(ranges, cutStart, cutEnd) {
+  const next = [];
+  ranges.forEach((range) => {
+    if (cutEnd <= range.start || cutStart >= range.end) {
+      next.push(range);
+      return;
+    }
+    if (cutStart > range.start) {
+      next.push({ start: range.start, end: cutStart });
+    }
+    if (cutEnd < range.end) {
+      next.push({ start: cutEnd, end: range.end });
+    }
+  });
+  return next.filter((range) => range.end - range.start > 1e-6);
+}
+
 export const recordApi = {
   startPlayback() {
     this.stopPlayback();
@@ -32,41 +50,86 @@ export const recordApi = {
       if (this.muted[id]) {
         return;
       }
-      this.clips[id].forEach((clip) => {
-        const points = this.clipWarpPoints(clip);
-        const sr = clip.buffer.sampleRate;
-        for (let i = 0; i < points.length - 1; i += 1) {
-          const from = points[i];
-          const to = points[i + 1];
-          const segEnd = Math.min(to.beat, loopEnd);
-          if (beatNow >= segEnd || from.beat >= loopEnd) {
-            continue;
-          }
-          const srcStart = from.sample / sr;
-          const srcDur = Math.max(0.001, (to.sample - from.sample) / sr);
-          const dstDur = Math.max(0.001, (to.beat - from.beat) * (60 / bpm));
-          const playRate = srcDur / dstDur;
-          const source = ctx.createBufferSource();
-          source.buffer = clip.buffer;
-          source.playbackRate.value = playRate;
-          source.connect(ctx.destination);
-          if (beatNow <= from.beat) {
-            source.start(
-              now + ((from.beat - beatNow) * 60) / bpm,
-              srcStart,
-              srcDur
-            );
-          } else {
-            const t =
-              (beatNow - from.beat) / Math.max(0.0001, to.beat - from.beat);
-            const into = t * srcDur;
-            source.start(now, srcStart + into, srcDur - into);
-          }
-          this.playSources.push(source);
-        }
+      const trackClips = this.clips[id] || [];
+      trackClips.forEach((clip) => {
+        this.scheduleClipPlayback(clip, trackClips, {
+          ctx,
+          bpm,
+          beatNow,
+          loopEnd,
+          now,
+        });
       });
     });
   },
+
+  /**
+   * Beat ranges where this clip is audible: higher-z (or same-z, later id)
+   * clips mute whatever sits under them.
+   */
+  audibleBeatRanges(clip, trackClips) {
+    const z = clip.z || 0;
+    let ranges = [
+      {
+        start: clip.startBeat,
+        end: clip.startBeat + this.clipBeats(clip),
+      },
+    ];
+    trackClips.forEach((other) => {
+      if (other.id === clip.id) {
+        return;
+      }
+      const otherZ = other.z || 0;
+      const covers =
+        otherZ > z || (otherZ === z && String(other.id) > String(clip.id));
+      if (!covers) {
+        return;
+      }
+      const start = other.startBeat;
+      const end = start + this.clipBeats(other);
+      ranges = subtractRanges(ranges, start, end);
+    });
+    return ranges;
+  },
+
+  scheduleClipPlayback(clip, trackClips, { ctx, bpm, beatNow, loopEnd, now }) {
+    const points = this.clipWarpPoints(clip);
+    const sr = clip.buffer.sampleRate;
+    const audible = this.audibleBeatRanges(clip, trackClips);
+    if (audible.length === 0) {
+      return;
+    }
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const from = points[i];
+      const to = points[i + 1];
+      audible.forEach((range) => {
+        const start = Math.max(from.beat, range.start);
+        const end = Math.min(to.beat, range.end, loopEnd);
+        if (end <= start || beatNow >= end || start >= loopEnd) {
+          return;
+        }
+        const sampleStart = this.sampleAtBeat(clip, start, points);
+        const sampleEnd = this.sampleAtBeat(clip, end, points);
+        const srcStart = sampleStart / sr;
+        const srcDur = Math.max(0.001, (sampleEnd - sampleStart) / sr);
+        const dstDur = Math.max(0.001, (end - start) * (60 / bpm));
+        const playRate = srcDur / dstDur;
+        const source = ctx.createBufferSource();
+        source.buffer = clip.buffer;
+        source.playbackRate.value = playRate;
+        source.connect(ctx.destination);
+        if (beatNow <= start) {
+          source.start(now + ((start - beatNow) * 60) / bpm, srcStart, srcDur);
+        } else {
+          const t = (beatNow - start) / Math.max(0.0001, end - start);
+          const into = t * srcDur;
+          source.start(now, srcStart + into, srcDur - into);
+        }
+        this.playSources.push(source);
+      });
+    }
+  },
+
   stopPlayback() {
     this.playSources.forEach((source) => {
       try {
@@ -78,11 +141,21 @@ export const recordApi = {
     });
     this.playSources = [];
   },
+
   syncRecordUi() {
     const button = document.getElementById("trackRecord");
     if (button) {
       button.classList.toggle("is-recording", this.recording);
       button.setAttribute("aria-pressed", this.recording ? "true" : "false");
+    }
+    const modeButton = document.getElementById("trackRecordMode");
+    if (modeButton) {
+      modeButton.classList.toggle("is-active", this.keyRecordMode);
+      modeButton.setAttribute(
+        "aria-pressed",
+        this.keyRecordMode ? "true" : "false"
+      );
+      modeButton.disabled = this.recording;
     }
     this.ids.forEach((id) => {
       const { header } = this.els(id);
@@ -92,6 +165,15 @@ export const recordApi = {
       );
     });
   },
+
+  toggleKeyRecordMode() {
+    if (this.recording) {
+      return;
+    }
+    this.keyRecordMode = !this.keyRecordMode;
+    this.syncRecordUi();
+  },
+
   async toggleRecord() {
     if (this.recording) {
       this.stopRecord();
@@ -99,14 +181,20 @@ export const recordApi = {
     }
     await this.startRecord();
   },
-  /** First sampler/MIDI hit while armed — clip starts here. */
+
+  /** First sampler/MIDI hit while armed (capture mode) — clip starts here. */
   markRecordHit() {
-    if (!this.recording || this.recordFirstHitBeat != null) {
+    if (
+      !this.recording ||
+      this.keyRecordMode ||
+      this.recordFirstHitBeat != null
+    ) {
       return;
     }
     this.recordFirstHitBeat = Math.max(0, Transport.position);
     this.recordFirstHitTime = Sampler.context().currentTime;
   },
+
   tearDownCapture() {
     if (this.captureNode) {
       try {
@@ -131,60 +219,70 @@ export const recordApi = {
       this.captureMute = null;
     }
   },
+
   async startRecord() {
     const ctx = Sampler.context();
     await ctx.resume();
-    this.tearDownCapture();
-    this.pcmChunks = [];
-    this.recordFirstHitBeat = null;
-    this.recordFirstHitTime = null;
-    this.recordStartTime = ctx.currentTime;
-    const punch = Math.max(0, Transport.position);
-    this.recordStartBeat = punch;
-
-    // PCM tap — full take until Record stop (no MediaRecorder / WebM crop).
-    const processor = ctx.createScriptProcessor(4096, 1, 1);
-    const mute = ctx.createGain();
-    mute.gain.value = 0;
-    processor.onaudioprocess = (event) => {
-      if (!this.captureNode) {
-        return;
-      }
-      const input = event.inputBuffer.getChannelData(0);
-      this.pcmChunks.push(new Float32Array(input));
-    };
-    Sampler.bus().connect(processor);
-    processor.connect(mute);
-    mute.connect(ctx.destination);
-    this.captureNode = processor;
-    this.captureMute = mute;
-
     if (Transport.state !== "playing") {
       Transport.play({ preservePosition: true });
     }
     this.recording = true;
+
+    if (!this.keyRecordMode) {
+      this.tearDownCapture();
+      this.pcmChunks = [];
+      this.recordFirstHitBeat = null;
+      this.recordFirstHitTime = null;
+      this.recordStartTime = ctx.currentTime;
+      const punch = Math.max(0, Transport.position);
+      this.recordStartBeat = punch;
+
+      const processor = ctx.createScriptProcessor(4096, 1, 1);
+      const mute = ctx.createGain();
+      mute.gain.value = 0;
+      processor.onaudioprocess = (event) => {
+        if (!this.captureNode) {
+          return;
+        }
+        const input = event.inputBuffer.getChannelData(0);
+        this.pcmChunks.push(new Float32Array(input));
+      };
+      Sampler.bus().connect(processor);
+      processor.connect(mute);
+      mute.connect(ctx.destination);
+      this.captureNode = processor;
+      this.captureMute = mute;
+    }
+
     const { header } = this.els(this.activeId);
     if (header?.classList.contains("is-folded")) {
       this.toggleFold(this.activeId);
     }
     this.syncRecordUi();
   },
+
   stopRecord() {
     if (!this.recording) {
       return;
     }
     this.recording = false;
     this.syncRecordUi();
-    this.finishRecord(this.recordStartBeat);
+    if (this.keyRecordMode) {
+      if (Transport.state === "playing") {
+        this.startPlayback();
+      }
+      return;
+    }
+    this.finishCaptureRecord(this.recordStartBeat);
   },
-  placeRecordedClip(buffer, startBeat) {
+
+  placeCapturedClip(buffer, startBeat) {
     const punch = Math.max(0, Number(startBeat) || 0);
     const hit =
       this.recordFirstHitBeat != null &&
       Number.isFinite(this.recordFirstHitBeat)
         ? Math.max(punch, this.recordFirstHitBeat)
         : punch;
-    // Audio-clock offset matches the PCM buffer (no transport/codec lag).
     let offset = 0;
     if (
       this.recordFirstHitTime != null &&
@@ -200,7 +298,8 @@ export const recordApi = {
       duration: buffer.duration - offset,
     };
   },
-  finishRecord(startBeat = this.recordStartBeat) {
+
+  finishCaptureRecord(startBeat = this.recordStartBeat) {
     this.tearDownCapture();
     const punch = Math.max(0, Number(startBeat) || this.recordStartBeat || 0);
     const chunks = this.pcmChunks;
@@ -211,12 +310,36 @@ export const recordApi = {
       this.recordFirstHitTime = null;
       return;
     }
-    const placed = this.placeRecordedClip(buffer, punch);
+    const placed = this.placeCapturedClip(buffer, punch);
     this.addClip(this.activeId, buffer, placed.startBeat, placed);
     if (Transport.state === "playing") {
       this.startPlayback();
     }
     this.recordFirstHitBeat = null;
     this.recordFirstHitTime = null;
+  },
+
+  /**
+   * Key mode: each key places a clip of the played slice at the playhead.
+   */
+  recordHitClip({ buffer, offset = 0, duration, rate = 1 } = {}) {
+    if (!this.recording || !this.keyRecordMode || !buffer) {
+      this.markRecordHit();
+      return;
+    }
+    const startBeat = Math.max(0, Transport.position);
+    const clipOffset = Math.max(0, Math.min(offset, buffer.duration));
+    const clipDuration = Number.isFinite(duration)
+      ? Math.min(duration, buffer.duration - clipOffset)
+      : buffer.duration - clipOffset;
+    if (clipDuration < 0.05) {
+      return;
+    }
+    this.addClip(this.activeId, buffer, startBeat, {
+      offset: clipOffset,
+      duration: clipDuration,
+      rate: Number.isFinite(rate) && rate > 0 ? rate : 1,
+      z: this.nextClipZ(this.activeId),
+    });
   },
 };

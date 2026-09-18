@@ -69,6 +69,12 @@ body {
   animation: nts-record-pulse 1s ease-in-out infinite;
 }
 
+.transport #trackRecordMode.is-active {
+  background: #2a3220;
+  border-color: #8a9a5a;
+  color: #d8e8a8;
+}
+
 .transport-tempo {
   display: flex;
   align-items: center;
@@ -1188,9 +1194,13 @@ body.is-resizing-track .track-lane {
 }
 
 .lanes {
+  position: relative;
+  z-index: 0;
   display: flex;
   flex-direction: column;
   flex: 0 0 auto;
+  /* Keep clip z-order inside lanes so the playhead stays on top. */
+  isolation: isolate;
 }
 
 .add-track {
@@ -1231,7 +1241,6 @@ body.is-resizing-track .track-lane {
 .track-clip.is-selected {
   border-color: #e8d57a;
   box-shadow: inset 0 0 0 1px #e8d57a;
-  z-index: 1;
 }
 
 .track-clip.is-dragging {
@@ -1282,11 +1291,11 @@ body.is-dragging-clip-marker {
   pointer-events: none;
 }
 
+.track-clip-front,
 .track-clip-remove {
   display: none;
   position: absolute;
   top: 2px;
-  right: 2px;
   align-items: center;
   justify-content: center;
   width: 14px;
@@ -1301,10 +1310,20 @@ body.is-dragging-clip-marker {
   cursor: pointer;
 }
 
+.track-clip-front {
+  right: 18px;
+}
+
+.track-clip-remove {
+  right: 2px;
+}
+
+.track-clip.is-selected .track-clip-front,
 .track-clip.is-selected .track-clip-remove {
   display: flex;
 }
 
+.track-clip-front:hover,
 .track-clip-remove:hover {
   background: #3a1816;
   color: #e85d4c;

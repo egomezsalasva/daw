@@ -15,7 +15,10 @@ export const dragApi = {
     );
   },
   startClipDrag(event, trackId, clipId) {
-    if (event.button !== 0 || event.target.closest(".track-clip-remove")) {
+    if (
+      event.button !== 0 ||
+      event.target.closest(".track-clip-remove, .track-clip-front")
+    ) {
       return;
     }
     const clip = this.findClip(trackId, clipId);

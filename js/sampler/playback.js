@@ -213,7 +213,12 @@ export const playbackApi = {
     };
     this.startedAt = ctx.currentTime;
     source.start(0, offset, duration);
-    Tracks.markRecordHit?.();
+    Tracks.recordHitClip?.({
+      buffer,
+      offset,
+      duration,
+      rate,
+    });
     this.syncTransport();
     this.syncPitchKeys();
     this.syncLetterKeys();

@@ -40,6 +40,7 @@ export const clipsApi = {
         }
         el.style.left = `${clip.startBeat * beatWidth}px`;
         el.style.width = `${Math.max(16, this.clipBeats(clip) * beatWidth)}px`;
+        el.style.zIndex = String(clip.z || 0);
       });
     });
   },
@@ -276,6 +277,19 @@ export const clipsApi = {
     el.className = "track-clip";
     el.dataset.clip = id;
     const canvas = document.createElement("canvas");
+    const front = document.createElement("button");
+    front.type = "button";
+    front.className = "track-clip-front";
+    front.setAttribute("aria-label", "Bring to front");
+    front.title = "Bring to front";
+    front.textContent = "↑";
+    front.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const current = el.closest(".track-lane")?.dataset.track;
+      if (current) {
+        this.bringClipToFront(current, id);
+      }
+    });
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "track-clip-remove";
@@ -293,7 +307,7 @@ export const clipsApi = {
     left.className = "track-clip-trim is-left";
     const right = document.createElement("span");
     right.className = "track-clip-trim is-right";
-    el.append(canvas, left, right, remove);
+    el.append(canvas, left, right, front, remove);
     el.addEventListener("pointerdown", (event) => {
       const current = el.closest(".track-lane")?.dataset.track;
       if (current) {
@@ -301,7 +315,11 @@ export const clipsApi = {
       }
     });
     el.addEventListener("dblclick", (event) => {
-      if (event.target.closest(".track-clip-remove, .track-clip-trim")) {
+      if (
+        event.target.closest(
+          ".track-clip-remove, .track-clip-front, .track-clip-trim"
+        )
+      ) {
         return;
       }
       const current = el.closest(".track-lane")?.dataset.track;
@@ -339,6 +357,31 @@ export const clipsApi = {
     lane.append(el);
     return el;
   },
+  nextClipZ(trackId) {
+    let max = 0;
+    (this.clips[trackId] || []).forEach((clip) => {
+      max = Math.max(max, clip.z || 0);
+    });
+    return max + 1;
+  },
+  bringClipToFront(trackId, clipId) {
+    const clip = this.findClip(trackId, clipId);
+    if (!clip) {
+      return;
+    }
+    const next = this.nextClipZ(trackId);
+    if ((clip.z || 0) >= next - 1 && next > 1) {
+      this.selectClip(trackId, clipId);
+      return;
+    }
+    this.pushHistory();
+    clip.z = next;
+    this.layoutClips();
+    this.selectClip(trackId, clipId);
+    if (Transport.state === "playing") {
+      this.startPlayback();
+    }
+  },
   addClip(trackId, buffer, startBeat, options = {}) {
     if (!options.skipHistory) {
       this.pushHistory();
@@ -351,13 +394,17 @@ export const clipsApi = {
     const duration = Number.isFinite(options.duration)
       ? Math.min(buffer.duration, Math.max(0.05, options.duration))
       : buffer.duration;
+    const rate =
+      Number.isFinite(options.rate) && options.rate > 0 ? options.rate : 1;
+    const z = Number.isFinite(options.z) ? options.z : this.nextClipZ(trackId);
     const clip = {
       id,
       buffer,
       startBeat,
       offset,
       duration,
-      rate: 1,
+      rate,
+      z,
       warps: [],
     };
     this.prepareClipTransients(clip);

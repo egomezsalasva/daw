@@ -7,6 +7,8 @@ export const Tracks = {
   muted: {},
   clips: { 1: [], 2: [] },
   recording: false,
+  /** When true, each key drops a full-sample clip; otherwise bus capture. */
+  keyRecordMode: false,
   recordStartBeat: 0,
   recordStartTime: 0,
   recordFirstHitBeat: null,
