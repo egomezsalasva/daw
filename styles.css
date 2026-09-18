@@ -180,8 +180,66 @@ body {
   font-size: 11px;
 }
 
+.slice-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .slice-slider {
   display: block;
+  flex: 1;
+  min-width: 0;
+}
+
+.reverb-knob {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.knob {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: ns-resize;
+}
+
+.knob:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.knob-face {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid #3a3a3a;
+  background: radial-gradient(circle at 35% 30%, #3a3a3a, #1c1c1c 72%);
+  box-shadow: inset 0 1px 0 #4a4a4a;
+  transform: rotate(calc(-135deg + var(--reverb, 0) * 270deg));
+}
+
+.knob-tick {
+  display: block;
+  width: 2px;
+  height: 8px;
+  margin: 3px auto 0;
+  border-radius: 1px;
+  background: #c45a4c;
+}
+
+.knob-caption {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6a6a6a;
 }
 
 .slice-slider input {
@@ -255,6 +313,26 @@ body {
   cursor: pointer;
 }
 
+.audio-item-split {
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  background: #222;
+  color: #a8a8a8;
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.audio-item-split:hover {
+  background: #2e2e2e;
+  color: #e8e8e8;
+  border-color: #555;
+}
+
 .audio-item-remove svg {
   display: block;
   width: 11px;
@@ -265,6 +343,27 @@ body {
 .audio-item-remove:hover {
   background: #3a1816;
   color: #e85d4c;
+}
+
+.stem-split-detail {
+  margin: -6px 0 12px !important;
+  color: #8a8a8a;
+  font-size: 12px !important;
+}
+
+.stem-split-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #2a2a2a;
+}
+
+.stem-split-bar {
+  width: 0%;
+  height: 100%;
+  border-radius: 2px;
+  background: #e85d4c;
+  transition: width 120ms linear;
 }
 
 .confirm-modal {
@@ -912,20 +1011,41 @@ body.is-dragging-loop {
   top: 0;
   bottom: 0;
   left: 0;
-  width: 2px;
-  background: #e85d4c;
-  pointer-events: none;
-  z-index: 2;
+  width: 12px;
+  margin-left: -5px;
+  background: transparent;
+  pointer-events: auto;
+  cursor: ew-resize;
+  z-index: 4;
 }
 
 .playhead::before {
   content: "";
   position: absolute;
   top: 0;
-  left: -4px;
+  left: 1px;
   border-left: 5px solid transparent;
   border-right: 5px solid transparent;
   border-top: 8px solid #e85d4c;
+}
+
+.playhead::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  background: #e85d4c;
+}
+
+body.is-seeking {
+  cursor: ew-resize;
+  user-select: none;
+}
+
+body.is-seeking .playhead {
+  cursor: ew-resize;
 }
 
 .sampler-shell {

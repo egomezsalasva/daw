@@ -250,15 +250,21 @@ export const clipsApi = {
     }
     Sampler.syncSlices();
   },
-  addClip(trackId, buffer, startBeat) {
+  addClip(trackId, buffer, startBeat, options = {}) {
     const id = `c${this.nextClip}`;
     this.nextClip += 1;
+    const offset = Number.isFinite(options.offset)
+      ? Math.max(0, options.offset)
+      : 0;
+    const duration = Number.isFinite(options.duration)
+      ? Math.min(buffer.duration, Math.max(0.05, options.duration))
+      : buffer.duration;
     const clip = {
       id,
       buffer,
       startBeat,
-      offset: 0,
-      duration: buffer.duration,
+      offset,
+      duration,
       rate: 1,
       warps: [],
     };

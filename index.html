@@ -257,18 +257,39 @@
                 C
               </button>
             </div>
-            <label class="slice-slider">
-              <input
-                id="sliceSensitivity"
-                type="range"
-                min="1"
-                max="3"
-                step="1"
-                value="1"
-                aria-label="Transient sensitivity"
-                disabled
-              />
-            </label>
+            <div class="slice-tools">
+              <label class="slice-slider">
+                <input
+                  id="sliceSensitivity"
+                  type="range"
+                  min="1"
+                  max="3"
+                  step="1"
+                  value="1"
+                  aria-label="Transient sensitivity"
+                  disabled
+                />
+              </label>
+              <div class="reverb-knob">
+                <button
+                  id="sliceReverb"
+                  type="button"
+                  class="knob"
+                  role="slider"
+                  aria-label="Slice reverb"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="0"
+                  aria-valuetext="0 percent"
+                  disabled
+                >
+                  <span class="knob-face" aria-hidden="true">
+                    <span class="knob-tick"></span>
+                  </span>
+                </button>
+                <span class="knob-caption">Rev</span>
+              </div>
+            </div>
             <div class="pack-actions">
               <button id="packSave" type="button">Save</button>
               <button id="packLoad" type="button">Load</button>
@@ -338,6 +359,13 @@
       <div class="confirm-actions">
         <button type="button" id="confirmCancel">Cancel</button>
         <button type="button" id="confirmOk">Remove</button>
+      </div>
+    </dialog>
+    <dialog id="stemSplitModal" class="confirm-modal">
+      <p id="stemSplitMessage">Splitting stems…</p>
+      <p class="stem-split-detail" id="stemSplitDetail">Starting</p>
+      <div class="stem-split-track" aria-hidden="true">
+        <div class="stem-split-bar" id="stemSplitBar"></div>
       </div>
     </dialog>
     <script type="module" src="renderer.js"></script>

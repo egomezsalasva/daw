@@ -95,4 +95,18 @@ export function bindTimeline() {
     syncPlayhead();
   }).observe(trackListEl);
   new ResizeObserver(() => syncPlayhead()).observe(timelineEl);
+
+  const beginSeek = (event) => {
+    if (event.target.closest(".loop-bar, .track-clip, .track-resize")) {
+      return;
+    }
+    if (Transport.startSeek(event)) {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    }
+  };
+  playheadEl.addEventListener("pointerdown", beginSeek);
+  rulerEl.addEventListener("pointerdown", beginSeek);
+  timelineInner
+    .querySelector(".lanes")
+    ?.addEventListener("pointerdown", beginSeek);
 }

@@ -97,8 +97,18 @@ export const recordApi = {
         this.chunks.push(event.data);
       }
     });
-    this.recorder.addEventListener("stop", () => this.finishRecord());
-    this.recordStartBeat = Transport.position;
+    if (
+      Transport.loop &&
+      (Transport.position < Transport.loopStart ||
+        Transport.position >= Transport.loopEnd)
+    ) {
+      Transport.position = Transport.loopStart;
+      Transport.lastBeat = Math.floor(Transport.position) - 1;
+      Transport.syncUi();
+    }
+    const startBeat = Transport.position;
+    this.recorder.addEventListener("stop", () => this.finishRecord(startBeat));
+    this.recordStartBeat = startBeat;
     this.recording = true;
     this.recorder.start();
     const { header } = this.els(this.activeId);
@@ -120,7 +130,37 @@ export const recordApi = {
     }
     this.syncRecordUi();
   },
-  async finishRecord() {
+  placeRecordedClip(buffer, startBeat) {
+    const punch = Math.max(0, Number(startBeat) || 0);
+    if (!Transport.loop) {
+      return { startBeat: punch, offset: 0, duration: buffer.duration };
+    }
+    const loopStart = Transport.loopStart;
+    const loopEnd = Transport.loopEnd;
+    const loopLen = Math.max(0.125, loopEnd - loopStart);
+    const bpm = Transport.bpm;
+    let at = punch;
+    if (at < loopStart || at >= loopEnd) {
+      at = loopStart + ((((at - loopStart) % loopLen) + loopLen) % loopLen);
+    }
+    const recordedBeats = buffer.duration * (bpm / 60);
+    if (at - loopStart < 0.05 && recordedBeats > loopLen + 0.05) {
+      const passSec = (loopLen * 60) / bpm;
+      const offset = Math.max(0, buffer.duration - passSec);
+      return {
+        startBeat: loopStart,
+        offset,
+        duration: Math.min(passSec, buffer.duration - offset),
+      };
+    }
+    const maxSec = ((loopEnd - at) * 60) / bpm;
+    return {
+      startBeat: at,
+      offset: 0,
+      duration: Math.min(buffer.duration, Math.max(0.05, maxSec)),
+    };
+  },
+  async finishRecord(startBeat = this.recordStartBeat) {
     if (this.dest) {
       try {
         Sampler.bus().disconnect(this.dest);
@@ -146,7 +186,8 @@ export const recordApi = {
       if (buffer.duration < 0.05) {
         return;
       }
-      this.addClip(this.activeId, buffer, this.recordStartBeat);
+      const placed = this.placeRecordedClip(buffer, startBeat);
+      this.addClip(this.activeId, buffer, placed.startBeat, placed);
     } catch {
       // Skip a take that no longer decodes.
     }

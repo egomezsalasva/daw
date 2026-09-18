@@ -21,6 +21,7 @@ export const Transport = {
   loopStart: 0,
   loopEnd: BEATS_PER_BAR * 4,
   loopDrag: null,
+  seek: null,
   lastBeat: -1,
   lastFrame: null,
   rafId: null,
@@ -31,7 +32,6 @@ export const Transport = {
     }
     if (
       this.loop &&
-      !Tracks.recording &&
       (this.position < this.loopStart || this.position >= this.loopEnd)
     ) {
       this.position = this.loopStart;
@@ -79,12 +79,19 @@ export const Transport = {
       return;
     }
 
+    if (this.seek) {
+      this.lastFrame = timestamp;
+      this.syncUi();
+      this.rafId = requestAnimationFrame((next) => this.tick(next));
+      return;
+    }
+
     if (this.lastFrame !== null) {
       const elapsedSeconds = (timestamp - this.lastFrame) / 1000;
       this.position += elapsedSeconds * (this.bpm / 60);
     }
 
-    if (this.loop && !Tracks.recording && this.position >= this.loopEnd) {
+    if (this.loop && this.position >= this.loopEnd) {
       this.position = this.loopStart;
       this.lastBeat = Math.floor(this.position) - 1;
       this.lastFrame = timestamp;
@@ -119,7 +126,7 @@ export const Transport = {
       loopButton.classList.toggle("is-active", this.loop);
       loopButton.setAttribute("aria-pressed", this.loop ? "true" : "false");
     }
-    if (this.loop && this.state === "playing" && !Tracks.recording) {
+    if (this.loop && this.state === "playing") {
       if (this.position < this.loopStart || this.position >= this.loopEnd) {
         this.position = this.loopStart;
         this.lastBeat = Math.floor(this.position) - 1;
@@ -202,6 +209,46 @@ export const Transport = {
     syncPlayhead();
   },
 
+  startSeek(event) {
+    if (Tracks.recording || event.button !== 0) {
+      return false;
+    }
+    event.preventDefault();
+    this.seek = { pointerId: event.pointerId };
+    document.body.classList.add("is-seeking");
+    Tracks.stopPlayback();
+    this.moveSeek(event);
+    return true;
+  },
+
+  moveSeek(event) {
+    if (!this.seek || event.pointerId !== this.seek.pointerId) {
+      return;
+    }
+    this.position = Math.max(
+      0,
+      Tracks.snapBeat(Tracks.beatAtClientX(event.clientX))
+    );
+    this.lastBeat = Math.floor(this.position) - 1;
+    this.lastFrame = null;
+    this.syncUi();
+  },
+
+  endSeek(event) {
+    if (!this.seek) {
+      return;
+    }
+    if (event && event.pointerId !== this.seek.pointerId) {
+      return;
+    }
+    this.seek = null;
+    document.body.classList.remove("is-seeking");
+    if (this.state === "playing") {
+      Tracks.startPlayback();
+    }
+    syncPlayhead();
+  },
+
   toggleMetronome() {
     this.metronome = !this.metronome;
     if (metronomeButton) {
@@ -278,9 +325,16 @@ export function bindTransport() {
   });
   window.addEventListener("pointermove", (event) => {
     Transport.moveLoopDrag(event);
+    Transport.moveSeek(event);
   });
-  window.addEventListener("pointerup", () => Transport.endLoopDrag());
-  window.addEventListener("pointercancel", () => Transport.endLoopDrag());
+  window.addEventListener("pointerup", (event) => {
+    Transport.endLoopDrag();
+    Transport.endSeek(event);
+  });
+  window.addEventListener("pointercancel", (event) => {
+    Transport.endLoopDrag();
+    Transport.endSeek(event);
+  });
   metronomeButton.addEventListener("click", () => {
     Transport.toggleMetronome();
   });

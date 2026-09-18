@@ -1,5 +1,6 @@
 import { Library } from "./library.js";
 import { Sampler } from "./sampler/core.js";
+import { clampReverb, readReverbMap } from "./sampler/reverb-map.js";
 
 export const Pack = {
   name: "",
@@ -30,6 +31,7 @@ export const Pack = {
       end: Number(binding.end),
       semitone: Number(binding.semitone) || 0,
       pitched: Boolean(binding.pitched),
+      reverb: clampReverb(binding.reverb),
     };
     Sampler.pullFromPack();
   },
@@ -52,6 +54,7 @@ export const Pack = {
         end: endOf(sample),
         semitone: 0,
         pitched: false,
+        reverb: clampReverb(map?.sliceReverb?.[sample]),
       };
     });
     Object.entries(map?.pitchKeys || {}).forEach(([letter, binding]) => {
@@ -66,6 +69,7 @@ export const Pack = {
         end: endOf(sample),
         semitone: Number(binding.semitone) || 0,
         pitched: true,
+        reverb: clampReverb(binding.reverb ?? map?.sliceReverb?.[sample]),
       };
     });
   },
@@ -138,9 +142,21 @@ export const Pack = {
         end: Number(binding.end),
         semitone: Number(binding.semitone) || 0,
         pitched: Boolean(binding.pitched) || Number(binding.semitone) !== 0,
+        reverb: clampReverb(binding.reverb),
       };
     });
     this.applyMaps(data?.maps);
+    Object.values(this.keys).forEach((binding) => {
+      const item = Library.items.find((entry) => entry.id === binding.takeId);
+      if (!item || !(binding.reverb > 0)) {
+        return;
+      }
+      item.map = item.map || {};
+      item.map.sliceReverb = {
+        ...(item.map.sliceReverb || {}),
+        [binding.start]: clampReverb(binding.reverb),
+      };
+    });
     const current = Library.items.find(
       (item) => item.id === Library.selectedId
     );
@@ -163,6 +179,7 @@ export const Pack = {
         suppressedTransients: Array.isArray(map.suppressedTransients)
           ? map.suppressedTransients.map(Number)
           : [],
+        sliceReverb: readReverbMap(map.sliceReverb),
       };
     });
     return maps;
@@ -189,6 +206,7 @@ export const Pack = {
         suppressedTransients: Array.isArray(snap.suppressedTransients)
           ? snap.suppressedTransients.map(Number)
           : [],
+        sliceReverb: readReverbMap(snap.sliceReverb),
       };
       window.daw?.library?.saveMeta({
         id: item.id,

@@ -112,7 +112,8 @@ export const playbackApi = {
       semitone,
       this.buffer,
       Library.selectedId,
-      pitched
+      pitched,
+      this.reverbFor(range.start)
     );
   },
   playBinding(item, binding) {
@@ -138,7 +139,8 @@ export const playbackApi = {
       Number(binding.semitone) || 0,
       buffer,
       String(item.id),
-      Boolean(binding.pitched)
+      Boolean(binding.pitched),
+      this.reverbFor(start, String(item.id), binding)
     );
     return true;
   },
@@ -177,7 +179,8 @@ export const playbackApi = {
     semitone = 0,
     buffer = this.buffer,
     takeId = Library.selectedId,
-    pitched = false
+    pitched = false,
+    reverb = 0
   ) {
     if (!buffer) {
       return;
@@ -189,13 +192,14 @@ export const playbackApi = {
     source.buffer = buffer;
     const rate = Math.pow(2, semitone / 12);
     source.playbackRate.value = rate;
-    source.connect(this.bus());
+    const amount = this.clampReverb(reverb);
     source.onended = () => {
       if (this.source === source) {
         this.stopPlayback();
       }
     };
     this.source = source;
+    this.applyVoiceReverb(amount);
     this.playing = true;
     this.playRate = rate;
     this.playRange = range;
@@ -204,6 +208,7 @@ export const playbackApi = {
       takeId: takeId || Library.selectedId,
       pitched: Boolean(pitched),
       semitone,
+      reverb: amount,
     };
     this.startedAt = ctx.currentTime;
     source.start(0, offset, duration);
@@ -238,6 +243,7 @@ export const playbackApi = {
       this.source.disconnect();
       this.source = null;
     }
+    this.disconnectVoice();
     this.playing = false;
     this.playRange = null;
     this.playBinding = null;

@@ -5,6 +5,7 @@ import { bindRack } from "./js/rack.js";
 import { bindSampler, buildPitchKeys } from "./js/sampler/bind.js";
 import { Sampler } from "./js/sampler/core.js";
 import "./js/sampler/index.js";
+import { bindStems } from "./js/stems.js";
 import { bindTimeline } from "./js/timeline.js";
 import { Tracks } from "./js/tracks/core.js";
 import "./js/tracks/index.js";
@@ -26,6 +27,7 @@ Sampler.syncLetterKeys();
 bindPack();
 bindNts();
 bindLibrary();
+bindStems();
 bindRack();
 
 window.addEventListener("keydown", (event) => {

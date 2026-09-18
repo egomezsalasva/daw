@@ -40,4 +40,64 @@ export function bindRack() {
       }
       Sampler.setTransientStep(event.target.value);
     });
+  bindReverbKnob();
+}
+
+function bindReverbKnob() {
+  const knob = document.getElementById("sliceReverb");
+  if (!knob) {
+    return;
+  }
+  let drag = null;
+  knob.addEventListener("pointerdown", (event) => {
+    if (knob.disabled || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    knob.setPointerCapture(event.pointerId);
+    drag = { y: event.clientY, value: Sampler.reverbForSelected() };
+  });
+  knob.addEventListener("pointermove", (event) => {
+    if (!drag) {
+      return;
+    }
+    Sampler.setSelectedReverb(drag.value - (event.clientY - drag.y) / 120);
+  });
+  const endDrag = () => {
+    drag = null;
+  };
+  knob.addEventListener("pointerup", endDrag);
+  knob.addEventListener("pointercancel", endDrag);
+  knob.addEventListener("keydown", (event) => {
+    if (knob.disabled) {
+      return;
+    }
+    const step = event.shiftKey ? 0.1 : 0.05;
+    if (event.key === "ArrowUp" || event.key === "ArrowRight") {
+      event.preventDefault();
+      Sampler.setSelectedReverb(Sampler.reverbForSelected() + step);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      Sampler.setSelectedReverb(Sampler.reverbForSelected() - step);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      Sampler.setSelectedReverb(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      Sampler.setSelectedReverb(1);
+    }
+  });
+  knob.addEventListener(
+    "wheel",
+    (event) => {
+      if (knob.disabled) {
+        return;
+      }
+      event.preventDefault();
+      Sampler.setSelectedReverb(
+        Sampler.reverbForSelected() - event.deltaY * 0.002
+      );
+    },
+    { passive: false }
+  );
 }

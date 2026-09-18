@@ -2,6 +2,7 @@ import { encodeWav } from "./audio.js";
 import { Pack } from "./pack.js";
 import { Sampler } from "./sampler/core.js";
 import { samplerTime } from "./sampler/dom.js";
+import { splitTake } from "./stems.js";
 import { formatSeconds } from "./util.js";
 
 const audioList = document.getElementById("audioList");
@@ -27,6 +28,7 @@ export const Library = {
         manualTransients: [],
         suppressedTransients: [],
         chunkKeys: {},
+        sliceReverb: {},
         pitchKeys: {},
       },
     };
@@ -215,6 +217,17 @@ export const Library = {
       const time = document.createElement("span");
       time.className = "audio-item-time";
       time.textContent = formatSeconds(item.duration);
+      const split = document.createElement("button");
+      split.type = "button";
+      split.className = "audio-item-split";
+      split.setAttribute("aria-label", `Split stems for ${item.name}`);
+      split.title = "Split stems";
+      split.textContent = "Split";
+      split.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.select(item.id);
+        splitTake(item);
+      });
       const bin = document.createElement("button");
       bin.type = "button";
       bin.className = "audio-item-remove";
@@ -225,7 +238,7 @@ export const Library = {
         event.stopPropagation();
         this.askRemove(item.id);
       });
-      row.append(title, time, bin);
+      row.append(title, time, split, bin);
       row.addEventListener("click", () => this.select(item.id));
       audioList.append(row);
     });

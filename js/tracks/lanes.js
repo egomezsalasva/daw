@@ -117,9 +117,9 @@ export const lanesApi = {
     handle.addEventListener("pointerup", endResize);
     handle.addEventListener("pointercancel", endResize);
   },
-  add() {
+  add(title) {
     if (this.ids.length >= 16) {
-      return;
+      return null;
     }
     const id = String(this.nextId);
     this.nextId += 1;
@@ -127,10 +127,11 @@ export const lanesApi = {
     this.heights[id] = 80;
     this.clips[id] = [];
 
+    const label = title || `Track ${id}`;
     const header = document.createElement("div");
     header.className = "track-header";
     header.dataset.track = id;
-    header.innerHTML = `<button type="button" class="fold-button" data-track="${id}" aria-expanded="true" aria-label="Fold Track ${id}"><span class="chevron" aria-hidden="true"></span></button><span class="track-title">Track ${id}</span><span class="track-resize" data-track="${id}"></span>`;
+    header.innerHTML = `<button type="button" class="fold-button" data-track="${id}" aria-expanded="true" aria-label="Fold ${label}"><span class="chevron" aria-hidden="true"></span></button><span class="track-title">${label}</span><span class="track-resize" data-track="${id}"></span>`;
 
     const lane = document.createElement("div");
     lane.className = "track-lane";
@@ -142,5 +143,6 @@ export const lanesApi = {
     this.bind(id);
     this.applyHeight(id);
     this.setActive(id);
+    return id;
   },
 };

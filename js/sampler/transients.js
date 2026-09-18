@@ -114,6 +114,7 @@ export const transientsApi = {
     if (this.selectedChunk === from) {
       this.selectedChunk = current;
     }
+    this.moveReverb(from, current);
     this.splitOnTransients();
     if (Library.selectedId) {
       Pack.relocate(Library.selectedId, from, current);
@@ -146,8 +147,13 @@ export const transientsApi = {
         } else {
           status.textContent = `${label} · press a letter`;
         }
+        const reverb = this.reverbForSelected();
+        if (this.selectedChunk !== null && reverb > 0) {
+          status.textContent += ` · rev ${Math.round(reverb * 100)}%`;
+        }
       }
     }
+    this.syncReverbKnob();
     this.syncChunkButtons();
   },
 };

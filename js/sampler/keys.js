@@ -189,6 +189,7 @@ export const keysApi = {
         end: range.end,
         semitone,
         pitched,
+        reverb: this.reverbFor(range.start),
       });
     } else if (pitched) {
       this.pitchKeys[letter] = { start: range.start, semitone };

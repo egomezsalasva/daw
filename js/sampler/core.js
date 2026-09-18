@@ -17,6 +17,7 @@ export const Sampler = {
   transientStep: 1,
   selectedChunk: null,
   chunkKeys: {},
+  sliceReverb: {},
   manualTransients: [],
   suppressedTransients: [],
   dragTransient: null,
@@ -33,4 +34,7 @@ export const Sampler = {
   startedAt: 0,
   playRaf: null,
   output: null,
+  reverb: null,
+  dryGain: null,
+  wetGain: null,
 };

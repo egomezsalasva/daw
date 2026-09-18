@@ -13,4 +13,12 @@ contextBridge.exposeInMainWorld("daw", {
     load: (name) => ipcRenderer.invoke("pack:load", name),
     remove: (name) => ipcRenderer.invoke("pack:remove", name),
   },
+  stems: {
+    split: (payload) => ipcRenderer.invoke("stems:split", payload),
+    onProgress: (callback) => {
+      const handler = (_event, message) => callback(message);
+      ipcRenderer.on("stems:progress", handler);
+      return () => ipcRenderer.removeListener("stems:progress", handler);
+    },
+  },
 });

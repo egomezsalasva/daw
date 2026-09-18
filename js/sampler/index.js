@@ -5,6 +5,7 @@ import { keysApi } from "./keys.js";
 import { loadApi } from "./load.js";
 import { mapApi } from "./map.js";
 import { playbackApi } from "./playback.js";
+import { reverbApi } from "./reverb.js";
 import { transientsApi } from "./transients.js";
 import { viewApi } from "./view.js";
 
@@ -17,7 +18,8 @@ Object.assign(
   transientsApi,
   drawApi,
   keysApi,
-  playbackApi
+  playbackApi,
+  reverbApi
 );
 
 export { Sampler } from "./core.js";
