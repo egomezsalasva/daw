@@ -4,6 +4,7 @@ export const Tracks = {
   nextClip: 1,
   activeId: "1",
   heights: { 1: 80, 2: 80 },
+  muted: {},
   clips: { 1: [], 2: [] },
   recording: false,
   recordStartBeat: 0,

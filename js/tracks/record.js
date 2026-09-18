@@ -11,6 +11,9 @@ export const recordApi = {
     const loopEnd = Transport.loop ? Transport.loopEnd : Infinity;
     const now = ctx.currentTime;
     this.ids.forEach((id) => {
+      if (this.muted[id]) {
+        return;
+      }
       this.clips[id].forEach((clip) => {
         const points = this.clipWarpPoints(clip);
         const sr = clip.buffer.sampleRate;

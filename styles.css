@@ -639,10 +639,57 @@ body {
 }
 
 .track-title {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.track-mute,
+.track-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  background: #2a2a2a;
+  color: #8a8a8a;
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.track-mute:hover,
+.track-remove:hover {
+  background: #3a3a3a;
+  color: #e8e8e8;
+}
+
+.track-mute.is-on {
+  background: #3a1816;
+  border-color: #e85d4c;
+  color: #f2d2ce;
+}
+
+.track-remove {
+  font-size: 14px;
+}
+
+.track-remove:hover {
+  background: #3a1816;
+  border-color: #e85d4c;
+  color: #f2d2ce;
+}
+
+.track-header.is-muted .track-title,
+.track-lane.is-muted {
+  opacity: 0.55;
 }
 
 .track-header:not(.is-active),

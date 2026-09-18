@@ -1,5 +1,14 @@
 import { FOLDED_HEIGHT, MIN_OPEN_HEIGHT } from "../constants.js";
+import { Transport } from "../transport.js";
 import { trackUi } from "./ui.js";
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 export const lanesApi = {
   els(trackId) {
@@ -46,6 +55,50 @@ export const lanesApi = {
       });
     });
   },
+  syncMuteUi(trackId) {
+    const { header, lane } = this.els(trackId);
+    const muted = Boolean(this.muted[trackId]);
+    header?.classList.toggle("is-muted", muted);
+    lane?.classList.toggle("is-muted", muted);
+    const button = header?.querySelector(".track-mute");
+    if (button) {
+      button.classList.toggle("is-on", muted);
+      button.setAttribute("aria-pressed", muted ? "true" : "false");
+    }
+  },
+  toggleMute(trackId) {
+    const id = String(trackId);
+    this.muted[id] = !this.muted[id];
+    this.syncMuteUi(id);
+    if (Transport.state === "playing") {
+      this.startPlayback();
+    }
+  },
+  remove(trackId) {
+    const id = String(trackId);
+    if (this.ids.length <= 1 || !this.ids.includes(id)) {
+      return;
+    }
+    if (this.recording && this.activeId === id) {
+      this.stopRecord();
+    }
+    if (this.selected?.trackId === id) {
+      this.selectClip(null);
+    }
+    const { header, lane } = this.els(id);
+    header?.remove();
+    lane?.remove();
+    this.ids = this.ids.filter((entry) => entry !== id);
+    delete this.clips[id];
+    delete this.heights[id];
+    delete this.muted[id];
+    if (this.activeId === id) {
+      this.setActive(this.ids[0]);
+    }
+    if (Transport.state === "playing") {
+      this.startPlayback();
+    }
+  },
   bind(trackId) {
     const { header, lane } = this.els(trackId);
     const button = header.querySelector(".fold-button");
@@ -53,9 +106,23 @@ export const lanesApi = {
       event.stopPropagation();
       this.toggleFold(trackId);
     });
+    header.querySelector(".track-mute")?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.toggleMute(trackId);
+    });
+    header
+      .querySelector(".track-remove")
+      ?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.remove(trackId);
+      });
     [header, lane].forEach((el) => {
       el.addEventListener("click", (event) => {
-        if (event.target.closest(".fold-button, .track-resize")) {
+        if (
+          event.target.closest(
+            ".fold-button, .track-mute, .track-remove, .track-resize"
+          )
+        ) {
           return;
         }
         const clipEl = event.target.closest(".track-clip");
@@ -73,6 +140,7 @@ export const lanesApi = {
     lane.querySelectorAll(".track-resize").forEach((handle) => {
       this.bindResize(handle, trackId);
     });
+    this.syncMuteUi(trackId);
   },
   bindResize(handle, trackId) {
     handle.addEventListener("click", (event) => {
@@ -117,6 +185,10 @@ export const lanesApi = {
     handle.addEventListener("pointerup", endResize);
     handle.addEventListener("pointercancel", endResize);
   },
+  headerMarkup(id, label) {
+    const safe = escapeHtml(label);
+    return `<button type="button" class="fold-button" data-track="${id}" aria-expanded="true" aria-label="Fold ${safe}"><span class="chevron" aria-hidden="true"></span></button><span class="track-title">${safe}</span><button type="button" class="track-mute" aria-label="Mute ${safe}" aria-pressed="false" title="Mute">M</button><button type="button" class="track-remove" aria-label="Remove ${safe}" title="Remove">×</button><span class="track-resize" data-track="${id}"></span>`;
+  },
   add(title) {
     if (this.ids.length >= 16) {
       return null;
@@ -131,7 +203,7 @@ export const lanesApi = {
     const header = document.createElement("div");
     header.className = "track-header";
     header.dataset.track = id;
-    header.innerHTML = `<button type="button" class="fold-button" data-track="${id}" aria-expanded="true" aria-label="Fold ${label}"><span class="chevron" aria-hidden="true"></span></button><span class="track-title">${label}</span><span class="track-resize" data-track="${id}"></span>`;
+    header.innerHTML = this.headerMarkup(id, label);
 
     const lane = document.createElement("div");
     lane.className = "track-lane";
