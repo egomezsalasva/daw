@@ -145,6 +145,10 @@ export const keysApi = {
     );
   },
   handleLetter(letter, repeat) {
+    // Browser key-repeat must not retrigger an assigned slice.
+    if (repeat) {
+      return;
+    }
     const binding = Pack.get(letter);
     if (binding) {
       this.recallLetter(binding);
@@ -160,7 +164,7 @@ export const keysApi = {
       this.playSlice(assignedChunk);
       return;
     }
-    if (repeat || !this.buffer) {
+    if (!this.buffer) {
       return;
     }
     const range =
