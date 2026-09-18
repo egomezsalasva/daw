@@ -399,9 +399,14 @@ body.is-resizing-audio-column .audio-folder-row {
   border-radius: 3px;
   background: transparent;
   color: #5a5a5a;
-  font-size: 12px;
-  line-height: 1;
   cursor: pointer;
+}
+
+.audio-column-remove svg {
+  display: block;
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
 }
 
 .audio-column-add {
@@ -545,9 +550,14 @@ body.is-resizing-audio-column .audio-folder-row {
   border-radius: 3px;
   background: transparent;
   color: #5a5a5a;
-  font-size: 12px;
-  line-height: 1;
   cursor: pointer;
+}
+
+.audio-folder-row-remove svg {
+  display: block;
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
 }
 
 .audio-folder-row:hover .audio-folder-row-remove {

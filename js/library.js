@@ -20,12 +20,25 @@ const FOLDER_ICON =
   '<svg class="audio-row-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4l1.2 1.5H14.5v8H1.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
 const AUDIO_ICON =
   '<svg class="audio-row-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8.5h1.5l1.5-3 2 6 2-8 1.5 5H14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const BIN_ICON =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4l.5 1.5H14v1.5H2V3.5h3.5L6 2zm1 4.5V12h1.5V6.5H7zm2.5 0V12H11V6.5h-1.5zM4.5 6.5H6V12H4.5V6.5zM3 13.5h10V5H3v8.5z"/></svg>';
 
 function rowIcon(html) {
   const wrap = document.createElement("span");
   wrap.className = "audio-row-icon-wrap";
   wrap.innerHTML = html;
   return wrap;
+}
+
+function binButton({ className, label, onClick }) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.innerHTML = BIN_ICON;
+  button.addEventListener("click", onClick);
+  return button;
 }
 
 export const Library = {
@@ -35,6 +48,7 @@ export const Library = {
   nextId: 1,
   nextFolderId: 1,
   pendingRemoveId: null,
+  pendingRemoveFolderId: null,
   query: "",
   /** @type {string[]} folder ids drilled into (Miller path) */
   path: [],
@@ -430,23 +444,85 @@ export const Library = {
     return ids;
   },
 
-  removeFolder(folderId) {
+  itemsInFolderTree(folderId) {
+    const doomed = this.descendantFolderIds(folderId);
+    return this.items.filter(
+      (item) => item.folderId && doomed.has(String(item.folderId))
+    );
+  },
+
+  async askRemoveFolder(folderId) {
+    const folder = this.folderById(folderId);
+    if (!folder) {
+      return;
+    }
+    const takes = this.itemsInFolderTree(folder.id);
+    for (const take of takes) {
+      const packs = await Pack.packsUsingTake(take.id);
+      if (packs.length > 0) {
+        const list =
+          packs.length === 1
+            ? packs[0]
+            : packs.length === 2
+              ? `${packs[0]} and ${packs[1]}`
+              : `${packs.slice(0, -1).join(", ")}, and ${packs[packs.length - 1]}`;
+        document.getElementById("clipLockedMessage").textContent =
+          `Can't delete ${folder.name}. ${take.name} is used by ${list}. Delete the pack first.`;
+        document.getElementById("clipLockedModal").showModal();
+        return;
+      }
+    }
+    this.pendingRemoveId = null;
+    this.pendingRemoveFolderId = folder.id;
+    const count = takes.length;
+    confirmMessage.textContent =
+      count === 0
+        ? `Delete folder "${folder.name}"?`
+        : count === 1
+          ? `Delete folder "${folder.name}" and the take inside?`
+          : `Delete folder "${folder.name}" and all ${count} takes inside?`;
+    confirmModal.showModal();
+  },
+
+  deleteFolder(folderId) {
     const id = String(folderId);
     const folder = this.folderById(id);
     if (!folder) {
       return;
     }
-    const parentId = folder.parentId;
     const doomed = this.descendantFolderIds(id);
-    this.folders = this.folders.filter((entry) => !doomed.has(entry.id));
-    this.items.forEach((item) => {
-      if (item.folderId && doomed.has(item.folderId)) {
-        item.folderId = parentId;
-        this.persistItemMeta(item);
+    const takeIds = this.itemsInFolderTree(id).map((item) => item.id);
+    let clearedSelection = false;
+
+    takeIds.forEach((takeId) => {
+      const index = this.items.findIndex((entry) => entry.id === takeId);
+      if (index === -1) {
+        return;
+      }
+      const [removed] = this.items.splice(index, 1);
+      Pack.dropTake(takeId);
+      if (Sampler.playBinding?.takeId === String(takeId)) {
+        Sampler.stopPlayback();
+      }
+      this.forget(takeId);
+      if (this.selectedId === takeId || Sampler.buffer === removed.buffer) {
+        clearedSelection = true;
+        this.selectedId = null;
       }
     });
+
+    this.folders = this.folders.filter((entry) => !doomed.has(entry.id));
     this.path = this.path.filter((entry) => !doomed.has(entry));
     this.persistFolders();
+
+    if (clearedSelection) {
+      const next = this.items[0];
+      if (next) {
+        this.select(next.id);
+        return;
+      }
+      Sampler.clear("Drop an audio file");
+    }
     this.render();
   },
 
@@ -482,6 +558,7 @@ export const Library = {
       document.getElementById("clipLockedModal").showModal();
       return;
     }
+    this.pendingRemoveFolderId = null;
     this.pendingRemoveId = id;
     confirmMessage.textContent = `Remove ${item.name}?`;
     confirmModal.showModal();
@@ -489,19 +566,26 @@ export const Library = {
 
   cancelRemove() {
     this.pendingRemoveId = null;
+    this.pendingRemoveFolderId = null;
     if (confirmModal.open) {
       confirmModal.close();
     }
   },
 
   confirmRemove() {
-    const id = this.pendingRemoveId;
+    const takeId = this.pendingRemoveId;
+    const folderId = this.pendingRemoveFolderId;
     this.pendingRemoveId = null;
+    this.pendingRemoveFolderId = null;
     if (confirmModal.open) {
       confirmModal.close();
     }
-    if (id) {
-      this.remove(id);
+    if (folderId) {
+      this.deleteFolder(folderId);
+      return;
+    }
+    if (takeId) {
+      this.remove(takeId);
     }
   },
 
@@ -546,14 +630,13 @@ export const Library = {
     chevron.className = "audio-folder-row-chevron";
     chevron.setAttribute("aria-hidden", "true");
     chevron.textContent = "›";
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "audio-folder-row-remove";
-    remove.setAttribute("aria-label", `Remove folder ${folder.name}`);
-    remove.textContent = "×";
-    remove.addEventListener("click", (event) => {
-      event.stopPropagation();
-      this.removeFolder(folder.id);
+    const remove = binButton({
+      className: "audio-folder-row-remove",
+      label: `Delete folder ${folder.name}`,
+      onClick: (event) => {
+        event.stopPropagation();
+        this.askRemoveFolder(folder.id);
+      },
     });
     row.append(rowIcon(FOLDER_ICON), name, remove, chevron);
     row.addEventListener("click", () =>
@@ -584,15 +667,13 @@ export const Library = {
       this.highlight(item.id);
       splitTake(item);
     });
-    const bin = document.createElement("button");
-    bin.type = "button";
-    bin.className = "audio-item-remove";
-    bin.setAttribute("aria-label", `Remove ${item.name}`);
-    bin.innerHTML =
-      '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4l.5 1.5H14v1.5H2V3.5h3.5L6 2zm1 4.5V12h1.5V6.5H7zm2.5 0V12H11V6.5h-1.5zM4.5 6.5H6V12H4.5V6.5zM3 13.5h10V5H3v8.5z"/></svg>';
-    bin.addEventListener("click", (event) => {
-      event.stopPropagation();
-      this.askRemove(item.id);
+    const bin = binButton({
+      className: "audio-item-remove",
+      label: `Remove ${item.name}`,
+      onClick: (event) => {
+        event.stopPropagation();
+        this.askRemove(item.id);
+      },
     });
     row.append(rowIcon(AUDIO_ICON), title, split, bin);
     row.addEventListener("click", () => {
@@ -733,16 +814,16 @@ export const Library = {
     });
     header.append(add);
     if (parent) {
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "audio-column-remove";
-      remove.setAttribute("aria-label", `Remove folder ${parent.name}`);
-      remove.textContent = "×";
-      remove.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.removeFolder(parent.id);
-      });
-      header.append(remove);
+      header.append(
+        binButton({
+          className: "audio-column-remove",
+          label: `Delete folder ${parent.name}`,
+          onClick: (event) => {
+            event.stopPropagation();
+            this.askRemoveFolder(parent.id);
+          },
+        })
+      );
     }
 
     const list = document.createElement("ul");
@@ -822,6 +903,7 @@ export function bindLibrary() {
   });
   confirmModal.addEventListener("cancel", () => {
     Library.pendingRemoveId = null;
+    Library.pendingRemoveFolderId = null;
   });
   audioSearch?.addEventListener("input", () => {
     Library.setQuery(audioSearch.value);
