@@ -1,4 +1,5 @@
 import { Library, bindLibrary } from "./js/library.js";
+import { bindMidi } from "./js/midi.js";
 import { Nts, bindNts } from "./js/nts.js";
 import { bindPack } from "./js/pack.js";
 import { Rack, bindRack } from "./js/rack.js";
@@ -24,7 +25,9 @@ bindSampler();
 buildPitchKeys();
 Sampler.syncPitchKeys();
 Sampler.syncLetterKeys();
+Sampler.syncMidiKeys();
 bindPack();
+bindMidi();
 bindNts();
 bindLibrary();
 bindStems();
@@ -33,7 +36,7 @@ bindRack();
 function inSamplerUi(target) {
   return Boolean(
     target?.closest?.(
-      "#sampler, .sampler-fx, #letterKeys, #pitchKeys, .tab-panel[data-panel='sampler']"
+      "#sampler, .sampler-fx, #letterKeys, #midiKeys, #pitchKeys, .tab-panel[data-panel='sampler']"
     )
   );
 }

@@ -169,6 +169,7 @@
     </main>
     <section class="sampler-shell">
       <div class="pitch-keys" id="letterKeys"></div>
+      <div class="pitch-keys" id="midiKeys"></div>
       <div class="pitch-keys" id="pitchKeys"></div>
       <div class="sampler-rack">
         <aside class="nts" id="nts">
@@ -305,6 +306,21 @@
               <button id="packLoad" type="button">Load</button>
               <button id="packReset" type="button">Reset</button>
             </div>
+            <div class="midi-row">
+              <button
+                id="midiConnect"
+                type="button"
+                title="Connect MIDI keyboard"
+              >
+                MIDI
+              </button>
+              <select
+                id="midiInput"
+                aria-label="MIDI keyboard"
+                disabled
+              ></select>
+            </div>
+            <p class="tab-copy" id="midiStatus">Connect a MIDI keyboard</p>
             <p class="tab-copy" id="sliceStatus"></p>
           </div>
           <audio id="ntsAudio" crossorigin="anonymous"></audio>
@@ -411,7 +427,7 @@
       </div>
     </dialog>
     <dialog id="packResetModal" class="confirm-modal">
-      <p>Clear all letter assignments?</p>
+      <p>Clear all letter and MIDI assignments?</p>
       <div class="confirm-actions">
         <button type="button" id="packResetCancel">Cancel</button>
         <button type="button" id="packResetOk">Reset</button>

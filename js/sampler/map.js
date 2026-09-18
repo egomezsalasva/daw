@@ -10,10 +10,20 @@ export const mapApi = {
       manualTransients: this.manualTransients.slice(),
       suppressedTransients: this.suppressedTransients.slice(),
       chunkKeys: { ...this.chunkKeys },
+      chunkMidi: { ...this.chunkMidi },
       sliceReverb: { ...this.sliceReverb },
       pitchKeys: Object.fromEntries(
         Object.entries(this.pitchKeys).map(([letter, binding]) => [
           letter,
+          {
+            start: Number(binding.start),
+            semitone: Number(binding.semitone),
+          },
+        ])
+      ),
+      pitchMidi: Object.fromEntries(
+        Object.entries(this.pitchMidi).map(([note, binding]) => [
+          note,
           {
             start: Number(binding.start),
             semitone: Number(binding.semitone),
@@ -37,6 +47,12 @@ export const mapApi = {
       ? map.suppressedTransients.map(Number)
       : [];
     this.chunkKeys = { ...(map.chunkKeys || {}) };
+    this.chunkMidi = {};
+    Object.entries(map.chunkMidi || {}).forEach(([start, note]) => {
+      if (Number.isFinite(Number(note))) {
+        this.chunkMidi[Number(start)] = Number(note);
+      }
+    });
     this.sliceReverb = readReverbMap(map.sliceReverb);
     this.pitchKeys = {};
     Object.entries(map.pitchKeys || {}).forEach(([letter, binding]) => {
@@ -47,8 +63,18 @@ export const mapApi = {
         };
       }
     });
+    this.pitchMidi = {};
+    Object.entries(map.pitchMidi || {}).forEach(([note, binding]) => {
+      if (Number.isFinite(Number(note)) && binding) {
+        this.pitchMidi[Number(note)] = {
+          start: Number(binding.start),
+          semitone: Number(binding.semitone),
+        };
+      }
+    });
     this.splitOnTransients();
     this.syncPitchKeys();
+    this.syncMidiKeys?.();
     this.draw();
   },
   storeMap() {
@@ -67,9 +93,11 @@ export const mapApi = {
       this.transientBuffer = this.buffer;
       this.selectedChunk = null;
       this.chunkKeys = {};
+      this.chunkMidi = {};
       this.sliceReverb = {};
       this.selectedPitch = null;
       this.pitchKeys = {};
+      this.pitchMidi = {};
       this.manualTransients = [];
       this.suppressedTransients = [];
       this.resetView();

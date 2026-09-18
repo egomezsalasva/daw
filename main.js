@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, BrowserWindow, ipcMain, session } = require("electron");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const os = require("os");
@@ -378,7 +378,22 @@ ipcMain.handle("stems:split", async (event, payload) => {
   });
 });
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  session.defaultSession.setPermissionRequestHandler(
+    (_webContents, permission, callback) => {
+      if (permission === "midi" || permission === "midiSysex") {
+        callback(true);
+        return;
+      }
+      callback(false);
+    }
+  );
+  session.defaultSession.setPermissionCheckHandler(
+    (_webContents, permission) =>
+      permission === "midi" || permission === "midiSysex"
+  );
+  createWindow();
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {

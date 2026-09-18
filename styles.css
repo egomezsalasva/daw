@@ -825,6 +825,55 @@ body.is-resizing-audio-column .audio-folder-row {
   background: #353535;
 }
 
+.midi-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.midi-row #midiConnect {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.midi-row #midiConnect:hover {
+  background: #353535;
+}
+
+.midi-row #midiConnect.is-on {
+  border-color: #e85d4c;
+  color: #f2d2ce;
+}
+
+.midi-row #midiInput {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #1a1a1a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 10px;
+}
+
+.midi-row #midiInput:disabled {
+  opacity: 0.55;
+}
+
+#midiStatus {
+  margin: 0;
+}
+
 .nts-controls button svg {
   display: block;
   width: 12px;
@@ -1588,6 +1637,7 @@ body.is-seeking .playhead {
 }
 
 .letter-key,
+.midi-key,
 .pitch-key {
   position: relative;
   flex: 1;
@@ -1604,7 +1654,8 @@ body.is-seeking .playhead {
   cursor: pointer;
 }
 
-.letter-key {
+.letter-key,
+.midi-key {
   font-size: 10px;
   font-weight: 600;
 }
@@ -1633,6 +1684,7 @@ body.is-seeking .playhead {
 }
 
 .letter-key.is-playing,
+.midi-key.is-playing,
 .pitch-key.is-playing {
   background: #243324;
   border-color: #4a7a4a;
@@ -1641,11 +1693,13 @@ body.is-seeking .playhead {
 }
 
 .letter-key:hover,
+.midi-key:hover,
 .pitch-key:hover {
   background: #353535;
 }
 
 .letter-key.is-playing:hover,
+.midi-key.is-playing:hover,
 .pitch-key.is-playing:hover {
   background: #2c3c2c;
 }

@@ -5,9 +5,15 @@ import { clampReverb, readReverbMap } from "./sampler/reverb-map.js";
 export const Pack = {
   name: "",
   keys: {},
+  /** @type {Record<string, object>} MIDI note number → binding */
+  midi: {},
 
   get(letter) {
     return this.keys[letter] || null;
+  },
+
+  getMidi(note) {
+    return this.midi[String(note)] || null;
   },
 
   letterFor(takeId, start, semitone, pitched) {
@@ -24,8 +30,21 @@ export const Pack = {
     );
   },
 
-  assign(letter, binding) {
-    this.keys[letter] = {
+  midiFor(takeId, start, semitone, pitched) {
+    const found = Object.keys(this.midi).find((note) => {
+      const binding = this.midi[note];
+      return (
+        binding.takeId === String(takeId) &&
+        binding.start === start &&
+        binding.semitone === semitone &&
+        Boolean(binding.pitched) === Boolean(pitched)
+      );
+    });
+    return found == null ? null : Number(found);
+  },
+
+  bindingShape(binding) {
+    return {
       takeId: String(binding.takeId),
       start: Number(binding.start),
       end: Number(binding.end),
@@ -33,6 +52,15 @@ export const Pack = {
       pitched: Boolean(binding.pitched),
       reverb: clampReverb(binding.reverb),
     };
+  },
+
+  assign(letter, binding) {
+    this.keys[letter] = this.bindingShape(binding);
+    Sampler.pullFromPack();
+  },
+
+  assignMidi(note, binding) {
+    this.midi[String(note)] = this.bindingShape(binding);
     Sampler.pullFromPack();
   },
 
@@ -72,18 +100,59 @@ export const Pack = {
         reverb: clampReverb(binding.reverb ?? map?.sliceReverb?.[sample]),
       };
     });
+    Object.entries(map?.chunkMidi || {}).forEach(([start, note]) => {
+      const key = String(Number(note));
+      if (!Number.isFinite(Number(note)) || this.midi[key]) {
+        return;
+      }
+      const sample = Number(start);
+      this.midi[key] = {
+        takeId: String(takeId),
+        start: sample,
+        end: endOf(sample),
+        semitone: 0,
+        pitched: false,
+        reverb: clampReverb(map?.sliceReverb?.[sample]),
+      };
+    });
+    Object.entries(map?.pitchMidi || {}).forEach(([note, binding]) => {
+      const key = String(Number(note));
+      if (!Number.isFinite(Number(note)) || this.midi[key] || !binding) {
+        return;
+      }
+      const sample = Number(binding.start);
+      this.midi[key] = {
+        takeId: String(takeId),
+        start: sample,
+        end: endOf(sample),
+        semitone: Number(binding.semitone) || 0,
+        pitched: true,
+        reverb: clampReverb(binding.reverb ?? map?.sliceReverb?.[sample]),
+      };
+    });
   },
 
   remove(takeId, start, semitone, pitched) {
     const letter = this.letterFor(takeId, start, semitone, pitched);
     if (letter) {
       delete this.keys[letter];
+    }
+    const note = this.midiFor(takeId, start, semitone, pitched);
+    if (note != null) {
+      delete this.midi[String(note)];
+    }
+    if (letter || note != null) {
       Sampler.pullFromPack();
     }
   },
 
   relocate(takeId, from, to) {
     Object.values(this.keys).forEach((binding) => {
+      if (binding.takeId === String(takeId) && binding.start === from) {
+        binding.start = to;
+      }
+    });
+    Object.values(this.midi).forEach((binding) => {
       if (binding.takeId === String(takeId) && binding.start === from) {
         binding.start = to;
       }
@@ -97,7 +166,7 @@ export const Pack = {
       return;
     }
     const ranges = Sampler.sliceRanges();
-    Object.values(this.keys).forEach((binding) => {
+    const update = (binding) => {
       if (binding.takeId !== String(takeId)) {
         return;
       }
@@ -105,7 +174,9 @@ export const Pack = {
       if (range) {
         binding.end = range.end;
       }
-    });
+    };
+    Object.values(this.keys).forEach(update);
+    Object.values(this.midi).forEach(update);
   },
 
   dropTake(takeId) {
@@ -113,6 +184,11 @@ export const Pack = {
     Object.keys(this.keys).forEach((letter) => {
       if (this.keys[letter].takeId === id) {
         delete this.keys[letter];
+      }
+    });
+    Object.keys(this.midi).forEach((note) => {
+      if (this.midi[note].takeId === id) {
+        delete this.midi[note];
       }
     });
   },
@@ -132,6 +208,7 @@ export const Pack = {
   apply(data) {
     this.name = data?.name || "";
     this.keys = {};
+    this.midi = {};
     Object.entries(data?.keys || {}).forEach(([letter, binding]) => {
       if (letter.length !== 1 || !binding) {
         return;
@@ -145,18 +222,34 @@ export const Pack = {
         reverb: clampReverb(binding.reverb),
       };
     });
-    this.applyMaps(data?.maps);
-    Object.values(this.keys).forEach((binding) => {
-      const item = Library.items.find((entry) => entry.id === binding.takeId);
-      if (!item || !(binding.reverb > 0)) {
+    Object.entries(data?.midi || {}).forEach(([note, binding]) => {
+      const key = String(Number(note));
+      if (!Number.isFinite(Number(note)) || !binding) {
         return;
       }
-      item.map = item.map || {};
-      item.map.sliceReverb = {
-        ...(item.map.sliceReverb || {}),
-        [binding.start]: clampReverb(binding.reverb),
+      this.midi[key] = {
+        takeId: String(binding.takeId),
+        start: Number(binding.start),
+        end: Number(binding.end),
+        semitone: Number(binding.semitone) || 0,
+        pitched: Boolean(binding.pitched) || Number(binding.semitone) !== 0,
+        reverb: clampReverb(binding.reverb),
       };
     });
+    this.applyMaps(data?.maps);
+    [...Object.values(this.keys), ...Object.values(this.midi)].forEach(
+      (binding) => {
+        const item = Library.items.find((entry) => entry.id === binding.takeId);
+        if (!item || !(binding.reverb > 0)) {
+          return;
+        }
+        item.map = item.map || {};
+        item.map.sliceReverb = {
+          ...(item.map.sliceReverb || {}),
+          [binding.start]: clampReverb(binding.reverb),
+        };
+      }
+    );
     const current = Library.items.find(
       (item) => item.id === Library.selectedId
     );
@@ -234,6 +327,7 @@ export const Pack = {
     const saved = await window.daw.pack.save({
       name,
       keys: this.keys,
+      midi: this.midi,
       maps: this.snapshotMaps(),
     });
     if (saved) {
@@ -344,7 +438,10 @@ export const Pack = {
 
   async packsUsingTake(takeId) {
     const names = [];
-    if (this.takeInKeys(takeId, this.keys)) {
+    if (
+      this.takeInKeys(takeId, this.keys) ||
+      this.takeInKeys(takeId, this.midi)
+    ) {
       names.push(this.name || "the current pack");
     }
     if (!window.daw?.pack) {
@@ -356,7 +453,10 @@ export const Pack = {
         continue;
       }
       const data = await window.daw.pack.load(name);
-      if (this.takeInKeys(takeId, data?.keys)) {
+      if (
+        this.takeInKeys(takeId, data?.keys) ||
+        this.takeInKeys(takeId, data?.midi)
+      ) {
         names.push(name);
       }
     }
@@ -366,6 +466,7 @@ export const Pack = {
   reset() {
     this.closeReset();
     this.keys = {};
+    this.midi = {};
     this.name = "";
     Sampler.selectedPitch = null;
     Library.items.forEach((item) => {
@@ -374,6 +475,8 @@ export const Pack = {
       }
       item.map.chunkKeys = {};
       item.map.pitchKeys = {};
+      item.map.chunkMidi = {};
+      item.map.pitchMidi = {};
       window.daw?.library?.saveMeta({
         id: item.id,
         map: item.map,

@@ -215,6 +215,7 @@ export const playbackApi = {
     this.syncTransport();
     this.syncPitchKeys();
     this.syncLetterKeys();
+    this.syncMidiKeys?.();
     this.tickPlayhead();
     this.draw();
   },
@@ -251,6 +252,7 @@ export const playbackApi = {
     this.syncTransport();
     this.syncPitchKeys();
     this.syncLetterKeys();
+    this.syncMidiKeys?.();
     this.draw();
   },
 };
