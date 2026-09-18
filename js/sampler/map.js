@@ -92,6 +92,7 @@ export const mapApi = {
       this.transientCandidates = findTransientCandidates(this.buffer);
       this.transientBuffer = this.buffer;
       this.selectedChunk = null;
+      this.selectedTransient = null;
       this.chunkKeys = {};
       this.chunkMidi = {};
       this.sliceReverb = {};
@@ -118,6 +119,12 @@ export const mapApi = {
       !ranges.some((range) => range.start === this.selectedChunk)
     ) {
       this.selectedChunk = null;
+    }
+    if (
+      this.selectedTransient !== null &&
+      !this.transients.includes(this.selectedTransient)
+    ) {
+      this.selectedTransient = null;
     }
     const liveStarts = new Set(ranges.map((range) => range.start));
     Object.keys(this.chunkKeys).forEach((key) => {

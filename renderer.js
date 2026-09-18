@@ -146,12 +146,15 @@ window.addEventListener(
       return;
     }
 
-    if (
-      (event.key === "Backspace" || event.key === "Delete") &&
-      Tracks.selected
-    ) {
-      event.preventDefault();
-      Tracks.removeSelected();
+    if (event.key === "Backspace" || event.key === "Delete") {
+      if (Sampler.removeSelectedTransient()) {
+        event.preventDefault();
+        return;
+      }
+      if (Tracks.selected) {
+        event.preventDefault();
+        Tracks.removeSelected();
+      }
       return;
     }
 

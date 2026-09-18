@@ -193,6 +193,29 @@ export const Pack = {
     });
   },
 
+  dropStart(takeId, start) {
+    const id = String(takeId);
+    const sample = Number(start);
+    let changed = false;
+    Object.keys(this.keys).forEach((letter) => {
+      const binding = this.keys[letter];
+      if (binding.takeId === id && binding.start === sample) {
+        delete this.keys[letter];
+        changed = true;
+      }
+    });
+    Object.keys(this.midi).forEach((note) => {
+      const binding = this.midi[note];
+      if (binding.takeId === id && binding.start === sample) {
+        delete this.midi[note];
+        changed = true;
+      }
+    });
+    if (changed) {
+      Sampler.pullFromPack();
+    }
+  },
+
   play(letter) {
     const binding = this.get(letter);
     if (!binding) {

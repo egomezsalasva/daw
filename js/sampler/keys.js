@@ -64,6 +64,7 @@ export const keysApi = {
     if (!range) {
       return;
     }
+    this.selectedTransient = null;
     this.selectedChunk =
       this.selectedChunk === range.start ? null : range.start;
     this.selectedPitch = null;

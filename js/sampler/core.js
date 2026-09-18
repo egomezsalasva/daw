@@ -16,6 +16,7 @@ export const Sampler = {
   transientBuffer: null,
   transientStep: 1,
   selectedChunk: null,
+  selectedTransient: null,
   chunkKeys: {},
   chunkMidi: {},
   sliceReverb: {},

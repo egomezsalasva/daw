@@ -191,8 +191,19 @@ export const drawApi = {
       }
       const dragging =
         this.dragTransient && this.transients[i] === this.dragTransient.from;
-      waveformCtx.fillStyle = dragging ? "#f2e6a8" : "rgba(232, 210, 120, 0.9)";
-      waveformCtx.fillRect(x, 0, dragging ? mark + 1 : mark, height);
+      const selected =
+        !dragging && this.selectedTransient === this.transients[i];
+      waveformCtx.fillStyle = dragging
+        ? "#f2e6a8"
+        : selected
+          ? "#f2e6a8"
+          : "rgba(232, 210, 120, 0.9)";
+      waveformCtx.fillRect(
+        x,
+        0,
+        dragging || selected ? mark + 1 : mark,
+        height
+      );
     }
   },
   drawPlayhead(width, height) {

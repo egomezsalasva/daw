@@ -73,6 +73,7 @@ export const transientsApi = {
     return { min, max };
   },
   beginTransientDrag(from) {
+    this.selectedTransient = from;
     this.dragTransient = { from, current: from };
     waveformCanvas.classList.add("is-dragging-marker");
     this.draw();
@@ -97,6 +98,8 @@ export const transientsApi = {
     this.dragTransient = null;
     waveformCanvas.classList.remove("is-dragging-marker");
     if (from === current) {
+      // Click on a bar — keep it selected for Backspace delete.
+      this.selectedTransient = from;
       this.draw();
       return true;
     }
@@ -114,11 +117,63 @@ export const transientsApi = {
     if (this.selectedChunk === from) {
       this.selectedChunk = current;
     }
+    this.selectedTransient = current;
     this.moveReverb(from, current);
     this.splitOnTransients();
     if (Library.selectedId) {
       Pack.relocate(Library.selectedId, from, current);
     }
+    this.draw();
+    this.storeMap();
+    return true;
+  },
+  /** Remove the transient bar that was last clicked (not the buffer start). */
+  removeSelectedTransient() {
+    const sample = this.selectedTransient;
+    if (
+      !this.buffer ||
+      samplerDrop.classList.contains("is-live") ||
+      sample == null ||
+      sample <= 0
+    ) {
+      return false;
+    }
+    if (!this.transients.includes(sample)) {
+      this.selectedTransient = null;
+      this.draw();
+      return false;
+    }
+    this.manualTransients = this.manualTransients.filter(
+      (entry) => entry !== sample
+    );
+    if (!this.suppressedTransients.includes(sample)) {
+      this.suppressedTransients.push(sample);
+    }
+    delete this.chunkKeys[sample];
+    delete this.chunkMidi[sample];
+    Object.keys(this.pitchKeys).forEach((letter) => {
+      if (this.pitchKeys[letter].start === sample) {
+        delete this.pitchKeys[letter];
+      }
+    });
+    Object.keys(this.pitchMidi).forEach((note) => {
+      if (this.pitchMidi[note].start === sample) {
+        delete this.pitchMidi[note];
+      }
+    });
+    if (Library.selectedId) {
+      Pack.dropStart(Library.selectedId, sample);
+    }
+    if (this.selectedChunk === sample) {
+      this.selectedChunk = null;
+      this.selectedPitch = null;
+    }
+    this.selectedTransient = null;
+    this.splitOnTransients();
+    this.syncSlices();
+    this.syncPitchKeys();
+    this.syncLetterKeys();
+    this.syncMidiKeys?.();
     this.draw();
     this.storeMap();
     return true;
