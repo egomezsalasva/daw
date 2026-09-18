@@ -109,19 +109,20 @@ export const recordApi = {
       Transport.lastBeat = Math.floor(Transport.position) - 1;
       Transport.syncUi();
     }
+    // Start transport first so punch-in matches the first captured audio.
+    if (Transport.state !== "playing") {
+      Transport.play();
+    }
     const startBeat = Transport.position;
     this.recorder.addEventListener("stop", () => this.finishRecord(startBeat));
     this.recordStartBeat = startBeat;
     this.recording = true;
     this.recorder.start();
     const { header } = this.els(this.activeId);
-    if (header.classList.contains("is-folded")) {
+    if (header?.classList.contains("is-folded")) {
       this.toggleFold(this.activeId);
     }
     this.syncRecordUi();
-    if (Transport.state !== "playing") {
-      Transport.play();
-    }
   },
   stopRecord() {
     if (!this.recording || !this.recorder) {
@@ -134,34 +135,9 @@ export const recordApi = {
     this.syncRecordUi();
   },
   placeRecordedClip(buffer, startBeat) {
+    // Always leave the take where recording started — no loop snap/crop.
     const punch = Math.max(0, Number(startBeat) || 0);
-    if (!Transport.loop) {
-      return { startBeat: punch, offset: 0, duration: buffer.duration };
-    }
-    const loopStart = Transport.loopStart;
-    const loopEnd = Transport.loopEnd;
-    const loopLen = Math.max(0.125, loopEnd - loopStart);
-    const bpm = Transport.bpm;
-    let at = punch;
-    if (at < loopStart || at >= loopEnd) {
-      at = loopStart + ((((at - loopStart) % loopLen) + loopLen) % loopLen);
-    }
-    const recordedBeats = buffer.duration * (bpm / 60);
-    if (at - loopStart < 0.05 && recordedBeats > loopLen + 0.05) {
-      const passSec = (loopLen * 60) / bpm;
-      const offset = Math.max(0, buffer.duration - passSec);
-      return {
-        startBeat: loopStart,
-        offset,
-        duration: Math.min(passSec, buffer.duration - offset),
-      };
-    }
-    const maxSec = ((loopEnd - at) * 60) / bpm;
-    return {
-      startBeat: at,
-      offset: 0,
-      duration: Math.min(buffer.duration, Math.max(0.05, maxSec)),
-    };
+    return { startBeat: punch, offset: 0, duration: buffer.duration };
   },
   async finishRecord(startBeat = this.recordStartBeat) {
     if (this.dest) {
