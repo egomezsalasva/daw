@@ -4,9 +4,14 @@ import { Tracks } from "./tracks/core.js";
 
 export const Rack = {
   tab: "nts",
+  /** Space auditions the sampler when true; otherwise transport play/pause. */
+  spaceAuditions: false,
 
   setTab(tab) {
     this.tab = tab;
+    if (tab === "sampler") {
+      this.spaceAuditions = true;
+    }
     document.querySelectorAll(".rack-tab").forEach((button) => {
       const selected = button.dataset.tab === tab;
       button.classList.toggle("is-active", selected);
