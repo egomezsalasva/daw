@@ -1,7 +1,7 @@
 import { Library, bindLibrary } from "./js/library.js";
 import { Nts, bindNts } from "./js/nts.js";
 import { bindPack } from "./js/pack.js";
-import { bindRack } from "./js/rack.js";
+import { Rack, bindRack } from "./js/rack.js";
 import { bindSampler, buildPitchKeys } from "./js/sampler/bind.js";
 import { Sampler } from "./js/sampler/core.js";
 import "./js/sampler/index.js";
@@ -43,7 +43,20 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "Space" || event.key === " ") {
     event.preventDefault();
     if (!event.repeat) {
-      togglePlayPause();
+      if (Rack.tab === "sampler" && Sampler.buffer) {
+        if (Sampler.selectedChunk !== null) {
+          const pitched = Sampler.selectedPitch !== null;
+          Sampler.playSlice(
+            Sampler.selectedChunk,
+            pitched ? Sampler.selectedPitch : 0,
+            pitched
+          );
+        } else {
+          Sampler.playSample();
+        }
+      } else {
+        togglePlayPause();
+      }
     }
     return;
   }
@@ -64,7 +77,6 @@ window.addEventListener("keydown", (event) => {
   event.preventDefault();
   Sampler.handleLetter(letter, event.repeat);
 });
-
 Nts.syncUi();
 Nts.refreshShows();
 setInterval(() => Nts.refreshShows(), 60000);
