@@ -46,7 +46,17 @@ function closeProgress() {
   }
 }
 
-async function placeStems(stems, sourceName) {
+async function placeStems(stems, source) {
+  const sourceName = source?.name || "Take";
+  const parentId = source?.folderId ?? null;
+  const folder = Library.addFolder({
+    name: `${sourceName} - split`,
+    parentId,
+  });
+  if (!folder) {
+    return;
+  }
+
   let firstId = null;
   for (const name of STEM_ORDER) {
     const wav = stems[name];
@@ -61,16 +71,18 @@ async function placeStems(stems, sourceName) {
     const label = STEM_LABELS[name] || name;
     const item = Library.add({
       buffer,
-      name: sourceName ? `${label} · ${sourceName}` : label,
+      name: label,
       peaks: null,
       duration: buffer.duration,
+      folderId: folder.id,
     });
     if (!firstId) {
       firstId = item.id;
     }
   }
+  Library.revealFolder(folder.id);
   if (firstId) {
-    Library.select(firstId);
+    Library.highlight(firstId);
   }
 }
 
@@ -114,7 +126,7 @@ export async function splitTake(item) {
       detail: "",
       ratio: 1,
     });
-    await placeStems(result?.stems || {}, item.name);
+    await placeStems(result?.stems || {}, item);
     closeProgress();
   } catch (error) {
     closeProgress();

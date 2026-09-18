@@ -16,6 +16,18 @@ const folderNameInput = document.getElementById("folderNameInput");
 
 const ROOT = null;
 
+const FOLDER_ICON =
+  '<svg class="audio-row-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4l1.2 1.5H14.5v8H1.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+const AUDIO_ICON =
+  '<svg class="audio-row-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8.5h1.5l1.5-3 2 6 2-8 1.5 5H14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function rowIcon(html) {
+  const wrap = document.createElement("span");
+  wrap.className = "audio-row-icon-wrap";
+  wrap.innerHTML = html;
+  return wrap;
+}
+
 export const Library = {
   items: [],
   folders: [],
@@ -27,6 +39,8 @@ export const Library = {
   /** @type {string[]} folder ids drilled into (Miller path) */
   path: [],
   dragTakeId: null,
+  /** Parent for next folder created via modal; undefined → current path */
+  createTargetParent: undefined,
 
   add({ buffer, name, peaks, duration, folderId = undefined }) {
     const parent =
@@ -272,7 +286,9 @@ export const Library = {
     });
   },
 
-  openFolderModal() {
+  openFolderModal(parentId) {
+    this.createTargetParent =
+      parentId !== undefined ? parentId : this.currentParentId();
     folderNameInput.value = "";
     folderModal.showModal();
     requestAnimationFrame(() => folderNameInput.focus());
@@ -280,22 +296,60 @@ export const Library = {
 
   createFolder() {
     const name = folderNameInput.value.trim().slice(0, 40);
+    const parentId =
+      this.createTargetParent !== undefined
+        ? this.createTargetParent
+        : this.currentParentId();
+    this.createTargetParent = undefined;
     if (folderModal.open) {
       folderModal.close();
     }
     if (!name) {
       return;
     }
-    const parentId = this.currentParentId();
+    this.addFolder({ name, parentId });
+  },
+
+  addFolder({ name, parentId = ROOT }) {
+    const label = String(name || "")
+      .trim()
+      .slice(0, 60);
+    if (!label) {
+      return null;
+    }
     const folder = {
       id: String(this.nextFolderId),
-      name,
+      name: label,
       parentId: parentId != null ? String(parentId) : null,
     };
     this.nextFolderId += 1;
     this.folders.push(folder);
     this.persistFolders();
     this.render();
+    return folder;
+  },
+
+  /** Reveal a folder in the Miller columns (root → … → folder). */
+  revealFolder(folderId) {
+    const id = String(folderId);
+    if (!this.folderById(id)) {
+      return;
+    }
+    const chain = [];
+    let current = this.folderById(id);
+    while (current) {
+      chain.unshift(current.id);
+      current = current.parentId ? this.folderById(current.parentId) : null;
+    }
+    this.path = chain;
+    this.render();
+    requestAnimationFrame(() => {
+      audioColumns?.lastElementChild?.scrollIntoView({
+        behavior: "smooth",
+        inline: "end",
+        block: "nearest",
+      });
+    });
   },
 
   renameFolder(folderId, name) {
@@ -499,7 +553,7 @@ export const Library = {
       event.stopPropagation();
       this.removeFolder(folder.id);
     });
-    row.append(name, remove, chevron);
+    row.append(rowIcon(FOLDER_ICON), name, remove, chevron);
     row.addEventListener("click", () =>
       this.openFolder(folder.id, columnIndex)
     );
@@ -538,7 +592,7 @@ export const Library = {
       event.stopPropagation();
       this.askRemove(item.id);
     });
-    row.append(title, split, bin);
+    row.append(rowIcon(AUDIO_ICON), title, split, bin);
     row.addEventListener("click", () => this.highlight(item.id));
     row.addEventListener("dblclick", () => this.openInSampler(item.id));
     row.addEventListener("dragstart", (event) => {
@@ -599,6 +653,20 @@ export const Library = {
     count.className = "audio-column-count";
     count.textContent = String(folders.length + items.length);
     header.append(name, count);
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "audio-column-add";
+    add.title = "New folder here";
+    add.setAttribute(
+      "aria-label",
+      parent ? `New folder in ${parent.name}` : "New folder in Library"
+    );
+    add.textContent = "+";
+    add.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.openFolderModal(parentId);
+    });
+    header.append(add);
     if (parent) {
       const remove = document.createElement("button");
       remove.type = "button";
@@ -689,11 +757,12 @@ export function bindLibrary() {
   audioSearch?.addEventListener("input", () => {
     Library.setQuery(audioSearch.value);
   });
-  document.getElementById("audioNewFolder")?.addEventListener("click", () => {
-    Library.openFolderModal();
-  });
   document.getElementById("folderCancel")?.addEventListener("click", () => {
+    Library.createTargetParent = undefined;
     folderModal.close();
+  });
+  folderModal?.addEventListener("cancel", () => {
+    Library.createTargetParent = undefined;
   });
   document.getElementById("folderOk")?.addEventListener("click", () => {
     Library.createFolder();
