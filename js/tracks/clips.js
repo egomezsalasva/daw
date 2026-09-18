@@ -277,19 +277,6 @@ export const clipsApi = {
     el.className = "track-clip";
     el.dataset.clip = id;
     const canvas = document.createElement("canvas");
-    const front = document.createElement("button");
-    front.type = "button";
-    front.className = "track-clip-front";
-    front.setAttribute("aria-label", "Bring to front");
-    front.title = "Bring to front";
-    front.textContent = "↑";
-    front.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const current = el.closest(".track-lane")?.dataset.track;
-      if (current) {
-        this.bringClipToFront(current, id);
-      }
-    });
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "track-clip-remove";
@@ -307,19 +294,23 @@ export const clipsApi = {
     left.className = "track-clip-trim is-left";
     const right = document.createElement("span");
     right.className = "track-clip-trim is-right";
-    el.append(canvas, left, right, front, remove);
+    el.append(canvas, left, right, remove);
     el.addEventListener("pointerdown", (event) => {
       const current = el.closest(".track-lane")?.dataset.track;
       if (current) {
         this.startClipDrag(event, current, id);
       }
     });
+    el.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const current = el.closest(".track-lane")?.dataset.track;
+      if (current) {
+        this.showClipMenu(event, current, id);
+      }
+    });
     el.addEventListener("dblclick", (event) => {
-      if (
-        event.target.closest(
-          ".track-clip-remove, .track-clip-front, .track-clip-trim"
-        )
-      ) {
+      if (event.target.closest(".track-clip-remove, .track-clip-trim")) {
         return;
       }
       const current = el.closest(".track-lane")?.dataset.track;
@@ -357,12 +348,106 @@ export const clipsApi = {
     lane.append(el);
     return el;
   },
+  ensureClipMenu() {
+    if (this.clipMenu) {
+      return this.clipMenu;
+    }
+    const menu = document.createElement("div");
+    menu.className = "track-clip-menu";
+    menu.hidden = true;
+    menu.setAttribute("role", "menu");
+    const front = document.createElement("button");
+    front.type = "button";
+    front.setAttribute("role", "menuitem");
+    front.dataset.action = "front";
+    front.textContent = "Bring to front";
+    const back = document.createElement("button");
+    back.type = "button";
+    back.setAttribute("role", "menuitem");
+    back.dataset.action = "back";
+    back.textContent = "Send to back";
+    menu.append(front, back);
+    menu.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-action]");
+      if (!button) {
+        return;
+      }
+      const trackId = menu.dataset.track;
+      const clipId = menu.dataset.clip;
+      this.hideClipMenu();
+      if (!trackId || !clipId) {
+        return;
+      }
+      if (button.dataset.action === "front") {
+        this.bringClipToFront(trackId, clipId);
+      } else if (button.dataset.action === "back") {
+        this.sendClipToBack(trackId, clipId);
+      }
+    });
+    document.body.append(menu);
+    this.clipMenu = menu;
+    if (!this.clipMenuBound) {
+      this.clipMenuBound = true;
+      window.addEventListener(
+        "pointerdown",
+        (event) => {
+          if (!this.clipMenu || this.clipMenu.hidden) {
+            return;
+          }
+          if (event.target.closest(".track-clip-menu")) {
+            return;
+          }
+          this.hideClipMenu();
+        },
+        true
+      );
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          this.hideClipMenu();
+        }
+      });
+      window.addEventListener("scroll", () => this.hideClipMenu(), true);
+      window.addEventListener("blur", () => this.hideClipMenu());
+    }
+    return menu;
+  },
+  showClipMenu(event, trackId, clipId) {
+    this.selectClip(trackId, clipId);
+    const menu = this.ensureClipMenu();
+    menu.dataset.track = String(trackId);
+    menu.dataset.clip = String(clipId);
+    menu.hidden = false;
+    menu.style.left = "0px";
+    menu.style.top = "0px";
+    const pad = 8;
+    const rect = menu.getBoundingClientRect();
+    const x = Math.min(event.clientX, window.innerWidth - rect.width - pad);
+    const y = Math.min(event.clientY, window.innerHeight - rect.height - pad);
+    menu.style.left = `${Math.max(pad, x)}px`;
+    menu.style.top = `${Math.max(pad, y)}px`;
+  },
+  hideClipMenu() {
+    if (this.clipMenu) {
+      this.clipMenu.hidden = true;
+    }
+  },
   nextClipZ(trackId) {
     let max = 0;
     (this.clips[trackId] || []).forEach((clip) => {
       max = Math.max(max, clip.z || 0);
     });
     return max + 1;
+  },
+  lowestClipZ(trackId) {
+    const list = this.clips[trackId] || [];
+    if (list.length === 0) {
+      return 0;
+    }
+    let min = Infinity;
+    list.forEach((clip) => {
+      min = Math.min(min, clip.z || 0);
+    });
+    return min;
   },
   bringClipToFront(trackId, clipId) {
     const clip = this.findClip(trackId, clipId);
@@ -376,6 +461,24 @@ export const clipsApi = {
     }
     this.pushHistory();
     clip.z = next;
+    this.layoutClips();
+    this.selectClip(trackId, clipId);
+    if (Transport.state === "playing") {
+      this.startPlayback();
+    }
+  },
+  sendClipToBack(trackId, clipId) {
+    const clip = this.findClip(trackId, clipId);
+    if (!clip) {
+      return;
+    }
+    const lowest = this.lowestClipZ(trackId);
+    if ((clip.z || 0) <= lowest) {
+      this.selectClip(trackId, clipId);
+      return;
+    }
+    this.pushHistory();
+    clip.z = lowest - 1;
     this.layoutClips();
     this.selectClip(trackId, clipId);
     if (Transport.state === "playing") {

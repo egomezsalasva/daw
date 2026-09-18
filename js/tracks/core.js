@@ -18,6 +18,8 @@ export const Tracks = {
   captureMute: null,
   playSources: [],
   selected: null,
+  clipMenu: null,
+  clipMenuBound: false,
   clipDrag: null,
   transientDrag: null,
 };
