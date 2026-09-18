@@ -71,7 +71,7 @@ async function placeStems(stems, source) {
     const label = STEM_LABELS[name] || name;
     const item = Library.add({
       buffer,
-      name: label,
+      name: `${sourceName} - sp - ${label}`,
       peaks: null,
       duration: buffer.duration,
       folderId: folder.id,

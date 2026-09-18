@@ -561,7 +561,7 @@ export const Library = {
     return row;
   },
 
-  makeItemRow(item) {
+  makeItemRow(item, columnIndex = 0) {
     const row = document.createElement("li");
     row.className = "audio-item";
     row.draggable = true;
@@ -594,7 +594,11 @@ export const Library = {
       this.askRemove(item.id);
     });
     row.append(rowIcon(AUDIO_ICON), title, split, bin);
-    row.addEventListener("click", () => this.highlight(item.id));
+    row.addEventListener("click", () => {
+      // Close any deeper folder columns (Finder-style file selection).
+      this.path = this.path.slice(0, columnIndex);
+      this.highlight(item.id);
+    });
     row.addEventListener("dblclick", () => this.openInSampler(item.id));
     row.addEventListener("dragstart", (event) => {
       this.dragTakeId = item.id;
@@ -735,7 +739,7 @@ export const Library = {
         this.makeFolderRow(folder, columnIndex, folder.id === openChildId)
       );
     });
-    items.forEach((item) => list.append(this.makeItemRow(item)));
+    items.forEach((item) => list.append(this.makeItemRow(item, columnIndex)));
 
     column.append(header, list);
     this.bindColumnDrop(column, parentId);
