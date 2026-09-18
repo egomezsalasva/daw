@@ -39,7 +39,8 @@ export const Library = {
   /** @type {string[]} folder ids drilled into (Miller path) */
   path: [],
   dragTakeId: null,
-  columnWidth: 220,
+  /** Per-column widths keyed by folder id ("" = Library root, "search" = results). */
+  columnWidths: {},
   /** Parent for next folder created via modal; undefined → current path */
   createTargetParent: undefined,
 
@@ -641,8 +642,20 @@ export const Library = {
     });
   },
 
+  columnWidthKey(column) {
+    if (column?.dataset?.folderId != null) {
+      return column.dataset.folderId;
+    }
+    return "search";
+  },
+
   applyColumnWidth(column) {
-    const width = Math.max(140, Math.min(480, this.columnWidth));
+    const key = this.columnWidthKey(column);
+    const stored = this.columnWidths[key];
+    const width = Math.max(
+      140,
+      Math.min(480, Number.isFinite(stored) ? stored : 220)
+    );
     column.style.flexBasis = `${width}px`;
     column.style.width = `${width}px`;
   },
@@ -650,7 +663,7 @@ export const Library = {
   bindColumnResize(column) {
     const handle = document.createElement("span");
     handle.className = "audio-column-resize";
-    handle.title = "Drag to resize columns";
+    handle.title = "Drag to resize column";
     column.append(handle);
 
     handle.addEventListener("pointerdown", (event) => {
@@ -664,15 +677,15 @@ export const Library = {
       document.body.classList.add("is-resizing-audio-column");
       const startX = event.clientX;
       const startWidth = column.getBoundingClientRect().width;
+      const key = this.columnWidthKey(column);
 
       const onMove = (moveEvent) => {
-        this.columnWidth = Math.max(
+        const next = Math.max(
           140,
           Math.min(480, startWidth + (moveEvent.clientX - startX))
         );
-        audioColumns
-          ?.querySelectorAll(".audio-column")
-          .forEach((el) => this.applyColumnWidth(el));
+        this.columnWidths[key] = next;
+        this.applyColumnWidth(column);
       };
       const onUp = () => {
         handle.classList.remove("is-active");
@@ -753,6 +766,7 @@ export const Library = {
     audioEmpty.textContent = matches.length ? "" : "No matches";
     const column = document.createElement("div");
     column.className = "audio-column";
+    column.dataset.folderId = "search";
     this.applyColumnWidth(column);
     const header = document.createElement("div");
     header.className = "audio-column-header";
