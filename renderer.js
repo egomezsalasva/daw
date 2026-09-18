@@ -30,53 +30,81 @@ bindLibrary();
 bindStems();
 bindRack();
 
-window.addEventListener("keydown", (event) => {
-  if (
-    isTypingTarget(event.target) ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.altKey
-  ) {
+function inSamplerUi(target) {
+  return Boolean(
+    target?.closest?.("#sampler, .sampler-fx, #letterKeys, #pitchKeys")
+  );
+}
+
+function shouldAuditionSample(target) {
+  if (!Sampler.buffer || Rack.tab === "audio") {
+    return false;
+  }
+  return Rack.tab === "sampler" || inSamplerUi(target);
+}
+
+function auditionSample() {
+  if (!Sampler.buffer) {
     return;
   }
+  if (Sampler.selectedChunk !== null) {
+    const pitched = Sampler.selectedPitch !== null;
+    Sampler.playSlice(
+      Sampler.selectedChunk,
+      pitched ? Sampler.selectedPitch : 0,
+      pitched
+    );
+    return;
+  }
+  Sampler.playSample();
+}
 
-  if (event.code === "Space" || event.key === " ") {
-    event.preventDefault();
-    if (!event.repeat) {
-      if (Rack.tab === "sampler" && Sampler.buffer) {
-        if (Sampler.selectedChunk !== null) {
-          const pitched = Sampler.selectedPitch !== null;
-          Sampler.playSlice(
-            Sampler.selectedChunk,
-            pitched ? Sampler.selectedPitch : 0,
-            pitched
-          );
-        } else {
-          Sampler.playSample();
-        }
-      } else {
-        togglePlayPause();
-      }
+window.addEventListener(
+  "keydown",
+  (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) {
+      return;
     }
-    return;
-  }
 
-  if (
-    (event.key === "Backspace" || event.key === "Delete") &&
-    Tracks.selected
-  ) {
+    if (event.code === "Space" || event.key === " ") {
+      if (isTypingTarget(event.target)) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) {
+        if (shouldAuditionSample(event.target)) {
+          auditionSample();
+        } else {
+          togglePlayPause();
+        }
+      }
+      return;
+    }
+
+    if (isTypingTarget(event.target)) {
+      return;
+    }
+
+    if (
+      (event.key === "Backspace" || event.key === "Delete") &&
+      Tracks.selected
+    ) {
+      event.preventDefault();
+      Tracks.removeSelected();
+      return;
+    }
+
+    const letter = event.key.length === 1 ? event.key.toLowerCase() : "";
+    if (letter < "a" || letter > "z") {
+      return;
+    }
     event.preventDefault();
-    Tracks.removeSelected();
-    return;
-  }
+    Sampler.handleLetter(letter, event.repeat);
+  },
+  true
+);
 
-  const letter = event.key.length === 1 ? event.key.toLowerCase() : "";
-  if (letter < "a" || letter > "z") {
-    return;
-  }
-  event.preventDefault();
-  Sampler.handleLetter(letter, event.repeat);
-});
 Nts.syncUi();
 Nts.refreshShows();
 setInterval(() => Nts.refreshShows(), 60000);

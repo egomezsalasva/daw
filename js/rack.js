@@ -45,7 +45,63 @@ export function bindRack() {
       }
       Sampler.setTransientStep(event.target.value);
     });
+  document.querySelector(".sampler-fx")?.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+    },
+    { passive: false }
+  );
   bindReverbKnob();
+  bindVolumeKnob();
+  Sampler.syncVolumeKnob();
+  Sampler.syncReverbKnob();
+}
+
+function bindVolumeKnob() {
+  const knob = document.getElementById("sampleVolume");
+  if (!knob) {
+    return;
+  }
+  let drag = null;
+  knob.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    knob.setPointerCapture(event.pointerId);
+    drag = { x: event.clientX, value: Sampler.volumeDb };
+  });
+  knob.addEventListener("pointermove", (event) => {
+    if (!drag) {
+      return;
+    }
+    Sampler.setVolumeDb(drag.value + (event.clientX - drag.x) / 6);
+  });
+  const endDrag = () => {
+    drag = null;
+  };
+  knob.addEventListener("pointerup", endDrag);
+  knob.addEventListener("pointercancel", endDrag);
+  knob.addEventListener("keydown", (event) => {
+    const step = event.shiftKey ? 1 : 0.5;
+    if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+      event.preventDefault();
+      Sampler.setVolumeDb(Sampler.volumeDb + step);
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+      event.preventDefault();
+      Sampler.setVolumeDb(Sampler.volumeDb - step);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      Sampler.setVolumeDb(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      Sampler.setVolumeDb(12);
+    }
+  });
+  knob.addEventListener("dblclick", () => {
+    Sampler.setVolumeDb(0);
+  });
 }
 
 function bindReverbKnob() {
@@ -92,17 +148,4 @@ function bindReverbKnob() {
       Sampler.setSelectedReverb(1);
     }
   });
-  knob.addEventListener(
-    "wheel",
-    (event) => {
-      if (knob.disabled) {
-        return;
-      }
-      event.preventDefault();
-      Sampler.setSelectedReverb(
-        Sampler.reverbForSelected() - event.deltaY * 0.002
-      );
-    },
-    { passive: false }
-  );
 }

@@ -18,6 +18,7 @@ export const Sampler = {
   selectedChunk: null,
   chunkKeys: {},
   sliceReverb: {},
+  volumeDb: 0,
   manualTransients: [],
   suppressedTransients: [],
   dragTransient: null,

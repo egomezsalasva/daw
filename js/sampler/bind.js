@@ -41,6 +41,20 @@ export function buildPitchKeys() {
 }
 
 export function bindSampler() {
+  if (!samplerDrop.hasAttribute("tabindex")) {
+    samplerDrop.tabIndex = -1;
+  }
+  samplerDrop.addEventListener("pointerdown", () => {
+    if (!samplerDrop.contains(document.activeElement)) {
+      samplerDrop.focus({ preventScroll: true });
+    }
+  });
+  document.querySelector(".sampler-fx")?.addEventListener("pointerdown", () => {
+    if (!samplerDrop.contains(document.activeElement)) {
+      samplerDrop.focus({ preventScroll: true });
+    }
+  });
+
   ["dragenter", "dragover"].forEach((type) => {
     samplerDrop.addEventListener(type, (event) => {
       event.preventDefault();
