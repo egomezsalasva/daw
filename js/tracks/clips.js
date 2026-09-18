@@ -52,7 +52,10 @@ export const clipsApi = {
     }
   },
   drawClipWave(canvas, clip) {
-    this.prepareClipTransients(clip);
+    // Keep exact warp beats while restoring undo/redo snapshots.
+    if (!this.restoring) {
+      this.prepareClipTransients(clip);
+    }
     const buffer = clip.buffer;
     const dpr = window.devicePixelRatio || 1;
     const width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
@@ -219,6 +222,7 @@ export const clipsApi = {
     ) {
       return;
     }
+    this.pushHistory();
     clip.warps.push({
       sample,
       beat: this.beatOfSample(clip, sample),
@@ -231,7 +235,12 @@ export const clipsApi = {
       return false;
     }
     this.prepareClipTransients(clip);
-    clip.transientStep = Math.min(3, Math.max(1, Number(step) || 1));
+    const next = Math.min(3, Math.max(1, Number(step) || 1));
+    if (clip.transientStep === next) {
+      return true;
+    }
+    this.pushHistory();
+    clip.transientStep = next;
     this.prepareClipTransients(clip);
     this.redrawClip(this.selected.trackId, this.selected.clipId);
     return true;
@@ -243,37 +252,26 @@ export const clipsApi = {
     }
     const clip = this.selectedClip();
     if (clip) {
-      this.prepareClipTransients(clip);
+      if (!this.restoring) {
+        this.prepareClipTransients(clip);
+      }
       slider.disabled = false;
-      slider.value = String(clip.transientStep);
+      slider.value = String(
+        clip.transientStep == null ? 1 : clip.transientStep
+      );
       return;
     }
     Sampler.syncSlices();
   },
-  addClip(trackId, buffer, startBeat, options = {}) {
-    const id = `c${this.nextClip}`;
-    this.nextClip += 1;
-    const offset = Number.isFinite(options.offset)
-      ? Math.max(0, options.offset)
-      : 0;
-    const duration = Number.isFinite(options.duration)
-      ? Math.min(buffer.duration, Math.max(0.05, options.duration))
-      : buffer.duration;
-    const clip = {
-      id,
-      buffer,
-      startBeat,
-      offset,
-      duration,
-      rate: 1,
-      warps: [],
-    };
-    this.prepareClipTransients(clip);
-    this.clips[trackId].push(clip);
+  mountClipEl(trackId, clip) {
     const { lane, header } = this.els(trackId);
-    if (header.classList.contains("is-folded")) {
+    if (!lane) {
+      return null;
+    }
+    if (header?.classList.contains("is-folded")) {
       this.toggleFold(trackId);
     }
+    const id = clip.id;
     const el = document.createElement("div");
     el.className = "track-clip";
     el.dataset.clip = id;
@@ -339,9 +337,35 @@ export const clipsApi = {
       }
     });
     lane.append(el);
+    return el;
+  },
+  addClip(trackId, buffer, startBeat, options = {}) {
+    if (!options.skipHistory) {
+      this.pushHistory();
+    }
+    const id = `c${this.nextClip}`;
+    this.nextClip += 1;
+    const offset = Number.isFinite(options.offset)
+      ? Math.max(0, options.offset)
+      : 0;
+    const duration = Number.isFinite(options.duration)
+      ? Math.min(buffer.duration, Math.max(0.05, options.duration))
+      : buffer.duration;
+    const clip = {
+      id,
+      buffer,
+      startBeat,
+      offset,
+      duration,
+      rate: 1,
+      warps: [],
+    };
+    this.prepareClipTransients(clip);
+    this.clips[trackId].push(clip);
+    this.mountClipEl(trackId, clip);
     this.layoutClips();
     this.selectClip(trackId, id);
-    requestAnimationFrame(() => this.drawClipWave(canvas, clip));
+    requestAnimationFrame(() => this.redrawClip(trackId, id));
   },
   selectClip(trackId, clipId) {
     this.selected =
@@ -361,6 +385,7 @@ export const clipsApi = {
     if (!this.selected) {
       return;
     }
+    this.pushHistory();
     const { trackId, clipId } = this.selected;
     this.clips[trackId] = (this.clips[trackId] || []).filter(
       (clip) => clip.id !== clipId

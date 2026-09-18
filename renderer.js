@@ -62,7 +62,39 @@ function auditionSample() {
 window.addEventListener(
   "keydown",
   (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) {
+    if (event.altKey) {
+      return;
+    }
+
+    if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+      if (isTypingTarget(event.target)) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "z") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) {
+          if (event.shiftKey) {
+            Tracks.redo();
+          } else {
+            Tracks.undo();
+          }
+        }
+        return;
+      }
+      if (key === "y") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) {
+          Tracks.redo();
+        }
+        return;
+      }
+      return;
+    }
+
+    if (event.metaKey || event.ctrlKey) {
       return;
     }
 

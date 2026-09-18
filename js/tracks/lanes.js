@@ -68,6 +68,7 @@ export const lanesApi = {
   },
   toggleMute(trackId) {
     const id = String(trackId);
+    this.pushHistory();
     this.muted[id] = !this.muted[id];
     this.syncMuteUi(id);
     if (Transport.state === "playing") {

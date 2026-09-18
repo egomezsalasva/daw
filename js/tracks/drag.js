@@ -28,6 +28,7 @@ export const dragApi = {
     const el = this.clipEl(trackId, clipId);
     const marker = el ? this.hitClipTransient(clip, el, event.clientX) : null;
     if (marker !== null && !event.target.closest(".track-clip-trim")) {
+      this.beginHistory();
       el.setPointerCapture(event.pointerId);
       el.classList.add("is-dragging");
       document.body.classList.add("is-dragging-clip-marker");
@@ -51,6 +52,7 @@ export const dragApi = {
         ? "left"
         : "right"
       : "move";
+    this.beginHistory();
     el?.setPointerCapture(event.pointerId);
     el?.classList.add("is-dragging");
     document.body.classList.add("is-dragging-clip");
@@ -124,6 +126,9 @@ export const dragApi = {
     const deltaSec = deltaBeats * (60 / bpm);
     if (drag.type === "move") {
       const nextStart = Math.max(0, drag.startBeat + deltaBeats);
+      if (Math.abs(nextStart - clip.startBeat) > 0.0001) {
+        drag.moved = true;
+      }
       clip.startBeat = nextStart;
       clip.warps = drag.warps.map((warp) => ({
         ...warp,
@@ -140,6 +145,7 @@ export const dragApi = {
             this.clipEl(drag.trackId, drag.clipId)
           );
           drag.trackId = nextTrack;
+          drag.moved = true;
           this.selectClip(nextTrack, drag.clipId);
         }
       }
@@ -206,10 +212,18 @@ export const dragApi = {
       }
       el?.classList.remove("is-dragging", "is-over-marker");
       document.body.classList.remove("is-dragging-clip-marker");
+      const markerMoved = drag.moved;
+      const markerTrack = drag.trackId;
+      const markerClip = drag.clipId;
       this.transientDrag = null;
-      this.layoutClips();
-      this.redrawClip(drag.trackId, drag.clipId);
-      if (drag.moved && Transport.state === "playing") {
+      if (markerMoved) {
+        this.commitHistory();
+        this.layoutClips();
+        this.redrawClip(markerTrack, markerClip);
+      } else {
+        this.revertPendingClip(markerClip);
+      }
+      if (markerMoved && Transport.state === "playing") {
         this.startPlayback();
       }
       syncPlayhead();
@@ -225,10 +239,18 @@ export const dragApi = {
     }
     el?.classList.remove("is-dragging");
     document.body.classList.remove("is-dragging-clip");
+    const moved = drag.moved;
+    const trackId = drag.trackId;
+    const clipId = drag.clipId;
     this.clipDrag = null;
-    this.layoutClips();
-    this.redrawClip(drag.trackId, drag.clipId);
-    if (drag.moved && Transport.state === "playing") {
+    if (moved) {
+      this.commitHistory();
+      this.layoutClips();
+      this.redrawClip(trackId, clipId);
+    } else {
+      this.revertPendingClip(clipId);
+    }
+    if (moved && Transport.state === "playing") {
       this.startPlayback();
     }
     syncPlayhead();
