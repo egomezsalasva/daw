@@ -1,28 +1,47 @@
 import { encodeWav } from "./audio.js";
 import { Pack } from "./pack.js";
+import { Rack } from "./rack.js";
 import { Sampler } from "./sampler/core.js";
 import { samplerTime } from "./sampler/dom.js";
 import { splitTake } from "./stems.js";
 import { formatSeconds } from "./util.js";
 
-const audioList = document.getElementById("audioList");
+const audioColumns = document.getElementById("audioColumns");
 const audioEmpty = document.getElementById("audioEmpty");
+const audioSearch = document.getElementById("audioSearch");
 const confirmModal = document.getElementById("confirmModal");
 const confirmMessage = document.getElementById("confirmMessage");
+const folderModal = document.getElementById("folderModal");
+const folderNameInput = document.getElementById("folderNameInput");
+
+const ROOT = null;
 
 export const Library = {
   items: [],
+  folders: [],
   selectedId: null,
   nextId: 1,
+  nextFolderId: 1,
   pendingRemoveId: null,
+  query: "",
+  /** @type {string[]} folder ids drilled into (Miller path) */
+  path: [],
+  dragTakeId: null,
 
-  add({ buffer, name, peaks, duration }) {
+  add({ buffer, name, peaks, duration, folderId = undefined }) {
+    const parent =
+      folderId !== undefined
+        ? folderId
+        : this.path.length
+          ? this.path[this.path.length - 1]
+          : ROOT;
     const item = {
       id: String(this.nextId),
       buffer,
       name: `Take ${this.nextId} - ${name}`,
       peaks,
       duration,
+      folderId: parent != null ? String(parent) : null,
       map: {
         transientStep: 1,
         manualTransients: [],
@@ -49,6 +68,7 @@ export const Library = {
     window.daw?.library?.saveMeta({
       id: item.id,
       map: item.map,
+      folderId: item.folderId,
     });
   },
 
@@ -68,7 +88,23 @@ export const Library = {
       id: item.id,
       name: item.name,
       duration: item.duration,
+      folderId: item.folderId,
       wav: new Uint8Array(encodeWav(item.buffer)),
+    });
+  },
+
+  persistFolders() {
+    window.daw?.library?.saveFolders({
+      folders: this.folders,
+      nextFolderId: this.nextFolderId,
+    });
+  },
+
+  persistItemMeta(item) {
+    window.daw?.library?.saveMeta({
+      id: item.id,
+      map: item.map,
+      folderId: item.folderId,
     });
   },
 
@@ -82,6 +118,14 @@ export const Library = {
     }
     const data = await window.daw.library.loadAll();
     this.nextId = Math.max(1, Number(data.nextId) || 1);
+    this.nextFolderId = Math.max(1, Number(data.nextFolderId) || 1);
+    this.folders = Array.isArray(data.folders)
+      ? data.folders.map((folder) => ({
+          id: String(folder.id),
+          name: String(folder.name || "Folder"),
+          parentId: folder.parentId != null ? String(folder.parentId) : null,
+        }))
+      : [];
     for (const entry of data.items) {
       try {
         const bytes = entry.wav.buffer.slice(
@@ -95,12 +139,14 @@ export const Library = {
           name: entry.name,
           peaks: null,
           duration: entry.duration || buffer.duration,
+          folderId: entry.folderId != null ? String(entry.folderId) : null,
           map: entry.map || {},
         });
       } catch {
         // Skip a take that no longer decodes.
       }
     }
+    this.sanitizeTree();
     this.render();
     this.items.forEach((item) => {
       if (item.map) {
@@ -108,20 +154,47 @@ export const Library = {
       }
     });
     if (this.items[0]) {
-      this.select(this.items[0].id);
+      this.loadIntoSampler(this.items[0].id);
     }
   },
 
-  select(id) {
-    const item = this.items.find((entry) => entry.id === id);
+  sanitizeTree() {
+    const ids = new Set(this.folders.map((folder) => folder.id));
+    this.folders.forEach((folder) => {
+      if (folder.parentId && !ids.has(folder.parentId)) {
+        folder.parentId = null;
+      }
+      if (folder.parentId === folder.id) {
+        folder.parentId = null;
+      }
+    });
+    this.items.forEach((item) => {
+      if (item.folderId && !ids.has(item.folderId)) {
+        item.folderId = null;
+      }
+    });
+    this.path = this.path.filter((id) => ids.has(id));
+  },
+
+  highlight(id) {
+    if (!this.items.some((entry) => entry.id === String(id))) {
+      return;
+    }
+    this.selectedId = String(id);
+    this.render();
+  },
+
+  loadIntoSampler(id) {
+    const item = this.items.find((entry) => entry.id === String(id));
     if (!item) {
       return;
     }
-    if (this.selectedId === id && Sampler.buffer === item.buffer) {
+    if (this.selectedId === item.id && Sampler.buffer === item.buffer) {
+      this.render();
       return;
     }
     this.stash();
-    this.selectedId = id;
+    this.selectedId = item.id;
     Sampler.stopPlayback();
     Sampler.buffer = item.buffer;
     Sampler.sampleName = item.name;
@@ -130,6 +203,208 @@ export const Library = {
     Sampler.preferSample = true;
     samplerTime.textContent = formatSeconds(item.duration);
     Sampler.showRecorded();
+    this.render();
+  },
+
+  openInSampler(id) {
+    this.loadIntoSampler(id);
+    Rack.setTab("sampler");
+  },
+
+  select(id) {
+    this.loadIntoSampler(id);
+  },
+
+  setQuery(value) {
+    this.query = String(value || "")
+      .trim()
+      .toLowerCase();
+    if (this.query) {
+      this.path = [];
+    }
+    this.render();
+  },
+
+  filteredItems() {
+    if (!this.query) {
+      return this.items;
+    }
+    return this.items.filter((item) =>
+      item.name.toLowerCase().includes(this.query)
+    );
+  },
+
+  folderById(id) {
+    return this.folders.find((folder) => folder.id === String(id)) || null;
+  },
+
+  childFolders(parentId) {
+    const parent =
+      parentId == null || parentId === "" ? null : String(parentId);
+    return this.folders
+      .filter((folder) => (folder.parentId || null) === parent)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+
+  itemsInFolder(folderId, list = this.items) {
+    const parent =
+      folderId == null || folderId === "" ? null : String(folderId);
+    return list.filter((item) => (item.folderId || null) === parent);
+  },
+
+  currentParentId() {
+    return this.path.length ? this.path[this.path.length - 1] : ROOT;
+  },
+
+  openFolder(folderId, columnIndex) {
+    const id = String(folderId);
+    if (!this.folderById(id)) {
+      return;
+    }
+    this.path = this.path.slice(0, columnIndex).concat(id);
+    this.render();
+    requestAnimationFrame(() => {
+      audioColumns?.lastElementChild?.scrollIntoView({
+        behavior: "smooth",
+        inline: "end",
+        block: "nearest",
+      });
+    });
+  },
+
+  openFolderModal() {
+    folderNameInput.value = "";
+    folderModal.showModal();
+    requestAnimationFrame(() => folderNameInput.focus());
+  },
+
+  createFolder() {
+    const name = folderNameInput.value.trim().slice(0, 40);
+    if (folderModal.open) {
+      folderModal.close();
+    }
+    if (!name) {
+      return;
+    }
+    const parentId = this.currentParentId();
+    const folder = {
+      id: String(this.nextFolderId),
+      name,
+      parentId: parentId != null ? String(parentId) : null,
+    };
+    this.nextFolderId += 1;
+    this.folders.push(folder);
+    this.persistFolders();
+    this.render();
+  },
+
+  renameFolder(folderId, name) {
+    const folder = this.folderById(folderId);
+    if (!folder) {
+      return;
+    }
+    const next = String(name || "")
+      .trim()
+      .slice(0, 40);
+    if (!next || next === folder.name) {
+      this.render();
+      return;
+    }
+    folder.name = next;
+    this.persistFolders();
+    this.render();
+  },
+
+  startFolderRename(folder, nameEl) {
+    if (nameEl.dataset.editing === "1") {
+      return;
+    }
+    nameEl.dataset.editing = "1";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "audio-folder-rename";
+    input.value = folder.name;
+    input.maxLength = 40;
+    nameEl.replaceWith(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (commit) => {
+      if (done) {
+        return;
+      }
+      done = true;
+      if (commit) {
+        this.renameFolder(folder.id, input.value);
+      } else {
+        this.render();
+      }
+    };
+    input.addEventListener("blur", () => finish(true));
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        input.blur();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        finish(false);
+      }
+    });
+    input.addEventListener("click", (event) => event.stopPropagation());
+    input.addEventListener("dblclick", (event) => event.stopPropagation());
+  },
+
+  descendantFolderIds(folderId) {
+    const root = String(folderId);
+    const ids = new Set([root]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      this.folders.forEach((folder) => {
+        if (
+          folder.parentId &&
+          ids.has(folder.parentId) &&
+          !ids.has(folder.id)
+        ) {
+          ids.add(folder.id);
+          grew = true;
+        }
+      });
+    }
+    return ids;
+  },
+
+  removeFolder(folderId) {
+    const id = String(folderId);
+    const folder = this.folderById(id);
+    if (!folder) {
+      return;
+    }
+    const parentId = folder.parentId;
+    const doomed = this.descendantFolderIds(id);
+    this.folders = this.folders.filter((entry) => !doomed.has(entry.id));
+    this.items.forEach((item) => {
+      if (item.folderId && doomed.has(item.folderId)) {
+        item.folderId = parentId;
+        this.persistItemMeta(item);
+      }
+    });
+    this.path = this.path.filter((entry) => !doomed.has(entry));
+    this.persistFolders();
+    this.render();
+  },
+
+  moveToFolder(takeId, folderId) {
+    const item = this.items.find((entry) => entry.id === String(takeId));
+    if (!item) {
+      return;
+    }
+    const next = folderId == null || folderId === "" ? null : String(folderId);
+    if (item.folderId === next) {
+      return;
+    }
+    item.folderId = next;
+    this.persistItemMeta(item);
     this.render();
   },
 
@@ -199,48 +474,201 @@ export const Library = {
     this.render();
   },
 
+  makeFolderRow(folder, columnIndex, selected) {
+    const row = document.createElement("li");
+    row.className = `audio-folder-row${selected ? " is-selected" : ""}`;
+    row.dataset.folderId = folder.id;
+    const name = document.createElement("span");
+    name.className = "audio-folder-row-name";
+    name.textContent = folder.name;
+    name.addEventListener("dblclick", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.startFolderRename(folder, name);
+    });
+    const chevron = document.createElement("span");
+    chevron.className = "audio-folder-row-chevron";
+    chevron.setAttribute("aria-hidden", "true");
+    chevron.textContent = "›";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "audio-folder-row-remove";
+    remove.setAttribute("aria-label", `Remove folder ${folder.name}`);
+    remove.textContent = "×";
+    remove.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.removeFolder(folder.id);
+    });
+    row.append(name, remove, chevron);
+    row.addEventListener("click", () =>
+      this.openFolder(folder.id, columnIndex)
+    );
+    return row;
+  },
+
+  makeItemRow(item) {
+    const row = document.createElement("li");
+    row.className = "audio-item";
+    row.draggable = true;
+    row.dataset.takeId = item.id;
+    if (item.id === this.selectedId) {
+      row.classList.add("is-selected");
+    }
+    const title = document.createElement("span");
+    title.className = "audio-item-name";
+    title.textContent = item.name;
+    const split = document.createElement("button");
+    split.type = "button";
+    split.className = "audio-item-split";
+    split.setAttribute("aria-label", `Split stems for ${item.name}`);
+    split.title = "Split stems";
+    split.textContent = "Split";
+    split.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.highlight(item.id);
+      splitTake(item);
+    });
+    const bin = document.createElement("button");
+    bin.type = "button";
+    bin.className = "audio-item-remove";
+    bin.setAttribute("aria-label", `Remove ${item.name}`);
+    bin.innerHTML =
+      '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4l.5 1.5H14v1.5H2V3.5h3.5L6 2zm1 4.5V12h1.5V6.5H7zm2.5 0V12H11V6.5h-1.5zM4.5 6.5H6V12H4.5V6.5zM3 13.5h10V5H3v8.5z"/></svg>';
+    bin.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.askRemove(item.id);
+    });
+    row.append(title, split, bin);
+    row.addEventListener("click", () => this.highlight(item.id));
+    row.addEventListener("dblclick", () => this.openInSampler(item.id));
+    row.addEventListener("dragstart", (event) => {
+      this.dragTakeId = item.id;
+      row.classList.add("is-dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", item.id);
+    });
+    row.addEventListener("dragend", () => {
+      this.dragTakeId = null;
+      row.classList.remove("is-dragging");
+      audioColumns
+        ?.querySelectorAll(".audio-column.is-drop")
+        .forEach((el) => el.classList.remove("is-drop"));
+    });
+    return row;
+  },
+
+  bindColumnDrop(column, folderId) {
+    column.addEventListener("dragover", (event) => {
+      if (!this.dragTakeId) {
+        return;
+      }
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      column.classList.add("is-drop");
+    });
+    column.addEventListener("dragleave", (event) => {
+      if (!column.contains(event.relatedTarget)) {
+        column.classList.remove("is-drop");
+      }
+    });
+    column.addEventListener("drop", (event) => {
+      event.preventDefault();
+      column.classList.remove("is-drop");
+      const takeId =
+        event.dataTransfer.getData("text/plain") || this.dragTakeId;
+      if (takeId) {
+        this.moveToFolder(takeId, folderId);
+      }
+    });
+  },
+
+  makeColumn(parentId, columnIndex, openChildId) {
+    const parent = parentId != null ? this.folderById(parentId) : null;
+    const folders = this.childFolders(parentId);
+    const items = this.itemsInFolder(parentId);
+    const column = document.createElement("div");
+    column.className = "audio-column";
+    column.dataset.folderId = parentId == null ? "" : String(parentId);
+
+    const header = document.createElement("div");
+    header.className = "audio-column-header";
+    const name = document.createElement("span");
+    name.className = "audio-column-name";
+    name.textContent = parent ? parent.name : "Library";
+    const count = document.createElement("span");
+    count.className = "audio-column-count";
+    count.textContent = String(folders.length + items.length);
+    header.append(name, count);
+    if (parent) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "audio-column-remove";
+      remove.setAttribute("aria-label", `Remove folder ${parent.name}`);
+      remove.textContent = "×";
+      remove.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.removeFolder(parent.id);
+      });
+      header.append(remove);
+    }
+
+    const list = document.createElement("ul");
+    list.className = "audio-column-list";
+    folders.forEach((folder) => {
+      list.append(
+        this.makeFolderRow(folder, columnIndex, folder.id === openChildId)
+      );
+    });
+    items.forEach((item) => list.append(this.makeItemRow(item)));
+
+    column.append(header, list);
+    this.bindColumnDrop(column, parentId);
+    return column;
+  },
+
+  renderSearch() {
+    const matches = this.filteredItems();
+    audioEmpty.hidden = matches.length > 0;
+    audioEmpty.textContent = matches.length ? "" : "No matches";
+    const column = document.createElement("div");
+    column.className = "audio-column";
+    const header = document.createElement("div");
+    header.className = "audio-column-header";
+    const name = document.createElement("span");
+    name.className = "audio-column-name";
+    name.textContent = "Results";
+    const count = document.createElement("span");
+    count.className = "audio-column-count";
+    count.textContent = String(matches.length);
+    header.append(name, count);
+    const list = document.createElement("ul");
+    list.className = "audio-column-list";
+    matches.forEach((item) => list.append(this.makeItemRow(item)));
+    column.append(header, list);
+    audioColumns.append(column);
+  },
+
   render() {
-    if (!audioList || !audioEmpty) {
+    if (!audioColumns || !audioEmpty) {
       return;
     }
-    audioEmpty.hidden = this.items.length > 0;
-    audioList.replaceChildren();
-    this.items.forEach((item) => {
-      const row = document.createElement("li");
-      row.className = "audio-item";
-      if (item.id === this.selectedId) {
-        row.classList.add("is-selected");
-      }
-      const title = document.createElement("span");
-      title.className = "audio-item-name";
-      title.textContent = item.name;
-      const time = document.createElement("span");
-      time.className = "audio-item-time";
-      time.textContent = formatSeconds(item.duration);
-      const split = document.createElement("button");
-      split.type = "button";
-      split.className = "audio-item-split";
-      split.setAttribute("aria-label", `Split stems for ${item.name}`);
-      split.title = "Split stems";
-      split.textContent = "Split";
-      split.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.select(item.id);
-        splitTake(item);
-      });
-      const bin = document.createElement("button");
-      bin.type = "button";
-      bin.className = "audio-item-remove";
-      bin.setAttribute("aria-label", `Remove ${item.name}`);
-      bin.innerHTML =
-        '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4l.5 1.5H14v1.5H2V3.5h3.5L6 2zm1 4.5V12h1.5V6.5H7zm2.5 0V12H11V6.5h-1.5zM4.5 6.5H6V12H4.5V6.5zM3 13.5h10V5H3v8.5z"/></svg>';
-      bin.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.askRemove(item.id);
-      });
-      row.append(title, time, split, bin);
-      row.addEventListener("click", () => this.select(item.id));
-      audioList.append(row);
+    this.sanitizeTree();
+    audioColumns.replaceChildren();
+
+    if (this.query) {
+      this.renderSearch();
+      return;
+    }
+
+    const hasContent = this.items.length > 0 || this.folders.length > 0;
+    audioEmpty.hidden = hasContent;
+    audioEmpty.textContent = "No recordings yet";
+
+    audioColumns.append(this.makeColumn(ROOT, 0, this.path[0] || null));
+    this.path.forEach((folderId, index) => {
+      audioColumns.append(
+        this.makeColumn(folderId, index + 1, this.path[index + 1] || null)
+      );
     });
   },
 };
@@ -257,5 +685,23 @@ export function bindLibrary() {
   });
   confirmModal.addEventListener("cancel", () => {
     Library.pendingRemoveId = null;
+  });
+  audioSearch?.addEventListener("input", () => {
+    Library.setQuery(audioSearch.value);
+  });
+  document.getElementById("audioNewFolder")?.addEventListener("click", () => {
+    Library.openFolderModal();
+  });
+  document.getElementById("folderCancel")?.addEventListener("click", () => {
+    folderModal.close();
+  });
+  document.getElementById("folderOk")?.addEventListener("click", () => {
+    Library.createFolder();
+  });
+  folderNameInput?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      Library.createFolder();
+    }
   });
 }

@@ -32,9 +32,16 @@ function indexPath() {
 
 function readIndex() {
   try {
-    return JSON.parse(fs.readFileSync(indexPath(), "utf8"));
+    const index = JSON.parse(fs.readFileSync(indexPath(), "utf8"));
+    if (!Array.isArray(index.folders)) {
+      index.folders = [];
+    }
+    if (!Number.isFinite(index.nextFolderId)) {
+      index.nextFolderId = 1;
+    }
+    return index;
   } catch {
-    return { nextId: 1, items: [] };
+    return { nextId: 1, nextFolderId: 1, folders: [], items: [] };
   }
 }
 
@@ -57,6 +64,7 @@ ipcMain.handle("library:loadAll", async () => {
         id: entry.id,
         name: entry.name,
         duration: entry.duration,
+        folderId: entry.folderId || null,
         map: entry.map || {},
         wav: new Uint8Array(wav),
       });
@@ -64,7 +72,12 @@ ipcMain.handle("library:loadAll", async () => {
       // Skip a take whose file is missing.
     }
   }
-  return { nextId: index.nextId, items };
+  return {
+    nextId: index.nextId,
+    nextFolderId: index.nextFolderId,
+    folders: index.folders || [],
+    items,
+  };
 });
 
 ipcMain.handle("library:save", async (_event, item) => {
@@ -81,6 +94,10 @@ ipcMain.handle("library:save", async (_event, item) => {
     id,
     name: String(item.name || `Take ${id}`),
     duration: Number(item.duration) || 0,
+    folderId:
+      item.folderId != null
+        ? String(item.folderId)
+        : previous?.folderId || null,
     file,
     map:
       item.map && typeof item.map === "object" ? item.map : previous?.map || {},
@@ -99,7 +116,33 @@ ipcMain.handle("library:saveMeta", async (_event, item) => {
   if (!entry) {
     return;
   }
-  entry.map = item.map && typeof item.map === "object" ? item.map : {};
+  if (item.map && typeof item.map === "object") {
+    entry.map = item.map;
+  }
+  if ("folderId" in item) {
+    entry.folderId = item.folderId != null ? String(item.folderId) : null;
+  }
+  writeIndex(index);
+});
+
+ipcMain.handle("library:saveFolders", async (_event, payload) => {
+  const index = readIndex();
+  index.folders = Array.isArray(payload?.folders)
+    ? payload.folders
+        .map((folder) => ({
+          id: String(folder.id),
+          name: String(folder.name || "Folder").slice(0, 40),
+          parentId:
+            folder.parentId != null && /^\d+$/.test(String(folder.parentId))
+              ? String(folder.parentId)
+              : null,
+        }))
+        .filter((folder) => /^\d+$/.test(folder.id))
+    : [];
+  index.nextFolderId = Math.max(
+    1,
+    Number(payload?.nextFolderId) || index.nextFolderId || 1
+  );
   writeIndex(index);
 });
 

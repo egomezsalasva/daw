@@ -256,8 +256,26 @@
             <p class="nts-show" id="ntsShow">Live</p>
           </div>
           <div class="tab-panel" data-panel="audio">
-            <p class="tab-copy" id="audioEmpty">No recordings yet</p>
-            <ul class="audio-list" id="audioList"></ul>
+            <div class="audio-toolbar">
+              <input
+                id="audioSearch"
+                class="audio-search"
+                type="search"
+                placeholder="Search…"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button
+                id="audioNewFolder"
+                type="button"
+                class="audio-folder-add"
+                title="New folder"
+                aria-label="New folder"
+              >
+                +
+              </button>
+            </div>
+            <p class="tab-copy" id="audioHint">Click a folder to open it</p>
           </div>
           <div class="tab-panel" data-panel="sampler">
             <div class="nts-controls sampler-transport">
@@ -346,6 +364,12 @@
             <p class="sampler-hint" id="samplerHint">Drop an audio file</p>
           </div>
         </div>
+        <div class="audio-browser" id="audioBrowser" hidden>
+          <p class="tab-copy audio-browser-empty" id="audioEmpty">
+            No recordings yet
+          </p>
+          <div class="audio-columns" id="audioColumns"></div>
+        </div>
       </div>
     </section>
     <dialog id="packSaveModal" class="confirm-modal">
@@ -393,6 +417,19 @@
       <div class="confirm-actions">
         <button type="button" id="confirmCancel">Cancel</button>
         <button type="button" id="confirmOk">Remove</button>
+      </div>
+    </dialog>
+    <dialog id="folderModal" class="confirm-modal">
+      <p>New folder</p>
+      <input
+        id="folderNameInput"
+        type="text"
+        maxlength="40"
+        placeholder="Folder name"
+      />
+      <div class="confirm-actions">
+        <button type="button" id="folderCancel">Cancel</button>
+        <button type="button" id="folderOk">Create</button>
       </div>
     </dialog>
     <dialog id="stemSplitModal" class="confirm-modal">

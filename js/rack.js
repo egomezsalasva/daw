@@ -15,6 +15,11 @@ export const Rack = {
     document.querySelectorAll(".tab-panel").forEach((panel) => {
       panel.classList.toggle("is-open", panel.dataset.panel === tab);
     });
+    const audioFocus = tab === "audio";
+    document.getElementById("sampler")?.toggleAttribute("hidden", audioFocus);
+    document
+      .getElementById("audioBrowser")
+      ?.toggleAttribute("hidden", !audioFocus);
   },
 };
 

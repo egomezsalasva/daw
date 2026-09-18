@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld("daw", {
     loadAll: () => ipcRenderer.invoke("library:loadAll"),
     save: (item) => ipcRenderer.invoke("library:save", item),
     saveMeta: (item) => ipcRenderer.invoke("library:saveMeta", item),
+    saveFolders: (payload) =>
+      ipcRenderer.invoke("library:saveFolders", payload),
     remove: (id) => ipcRenderer.invoke("library:remove", id),
   },
   pack: {
