@@ -39,6 +39,7 @@ export const Library = {
   /** @type {string[]} folder ids drilled into (Miller path) */
   path: [],
   dragTakeId: null,
+  columnWidth: 220,
   /** Parent for next folder created via modal; undefined → current path */
   createTargetParent: undefined,
 
@@ -636,6 +637,52 @@ export const Library = {
     });
   },
 
+  applyColumnWidth(column) {
+    const width = Math.max(140, Math.min(480, this.columnWidth));
+    column.style.flexBasis = `${width}px`;
+    column.style.width = `${width}px`;
+  },
+
+  bindColumnResize(column) {
+    const handle = document.createElement("span");
+    handle.className = "audio-column-resize";
+    handle.title = "Drag to resize columns";
+    column.append(handle);
+
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      handle.setPointerCapture(event.pointerId);
+      handle.classList.add("is-active");
+      document.body.classList.add("is-resizing-audio-column");
+      const startX = event.clientX;
+      const startWidth = column.getBoundingClientRect().width;
+
+      const onMove = (moveEvent) => {
+        this.columnWidth = Math.max(
+          140,
+          Math.min(480, startWidth + (moveEvent.clientX - startX))
+        );
+        audioColumns
+          ?.querySelectorAll(".audio-column")
+          .forEach((el) => this.applyColumnWidth(el));
+      };
+      const onUp = () => {
+        handle.classList.remove("is-active");
+        document.body.classList.remove("is-resizing-audio-column");
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onUp);
+      };
+      handle.addEventListener("pointermove", onMove);
+      handle.addEventListener("pointerup", onUp);
+      handle.addEventListener("pointercancel", onUp);
+    });
+  },
+
   makeColumn(parentId, columnIndex, openChildId) {
     const parent = parentId != null ? this.folderById(parentId) : null;
     const folders = this.childFolders(parentId);
@@ -643,6 +690,7 @@ export const Library = {
     const column = document.createElement("div");
     column.className = "audio-column";
     column.dataset.folderId = parentId == null ? "" : String(parentId);
+    this.applyColumnWidth(column);
 
     const header = document.createElement("div");
     header.className = "audio-column-header";
@@ -691,6 +739,7 @@ export const Library = {
 
     column.append(header, list);
     this.bindColumnDrop(column, parentId);
+    this.bindColumnResize(column);
     return column;
   },
 
@@ -700,6 +749,7 @@ export const Library = {
     audioEmpty.textContent = matches.length ? "" : "No matches";
     const column = document.createElement("div");
     column.className = "audio-column";
+    this.applyColumnWidth(column);
     const header = document.createElement("div");
     header.className = "audio-column-header";
     const name = document.createElement("span");
@@ -713,6 +763,7 @@ export const Library = {
     list.className = "audio-column-list";
     matches.forEach((item) => list.append(this.makeItemRow(item)));
     column.append(header, list);
+    this.bindColumnResize(column);
     audioColumns.append(column);
   },
 
