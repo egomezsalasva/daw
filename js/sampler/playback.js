@@ -1,5 +1,6 @@
 import { Library } from "../library.js";
 import { Nts } from "../nts.js";
+import { Tracks } from "../tracks/core.js";
 import { samplerDrop, samplerName } from "./dom.js";
 
 export const playbackApi = {
@@ -212,6 +213,7 @@ export const playbackApi = {
     };
     this.startedAt = ctx.currentTime;
     source.start(0, offset, duration);
+    Tracks.markRecordHit?.();
     this.syncTransport();
     this.syncPitchKeys();
     this.syncLetterKeys();

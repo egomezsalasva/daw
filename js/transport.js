@@ -26,11 +26,12 @@ export const Transport = {
   lastFrame: null,
   rafId: null,
 
-  play() {
+  play(options = {}) {
     if (this.state === "playing") {
       return;
     }
     if (
+      !options.preservePosition &&
       this.loop &&
       (this.position < this.loopStart || this.position >= this.loopEnd)
     ) {

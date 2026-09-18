@@ -1,6 +1,24 @@
 import { Sampler } from "../sampler/core.js";
 import { Transport } from "../transport.js";
 
+function mergePcmChunks(chunks, sampleRate) {
+  let total = 0;
+  for (let i = 0; i < chunks.length; i += 1) {
+    total += chunks[i].length;
+  }
+  if (total < 1) {
+    return null;
+  }
+  const buffer = Sampler.context().createBuffer(1, total, sampleRate);
+  const data = buffer.getChannelData(0);
+  let offset = 0;
+  for (let i = 0; i < chunks.length; i += 1) {
+    data.set(chunks[i], offset);
+    offset += chunks[i].length;
+  }
+  return buffer;
+}
+
 export const recordApi = {
   startPlayback() {
     this.stopPlayback();
@@ -60,10 +78,6 @@ export const recordApi = {
     });
     this.playSources = [];
   },
-  recordMimeType() {
-    const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
-    return types.find((type) => MediaRecorder.isTypeSupported(type)) || "";
-  },
   syncRecordUi() {
     const button = document.getElementById("trackRecord");
     if (button) {
@@ -85,39 +99,70 @@ export const recordApi = {
     }
     await this.startRecord();
   },
+  /** First sampler/MIDI hit while armed — clip starts here. */
+  markRecordHit() {
+    if (!this.recording || this.recordFirstHitBeat != null) {
+      return;
+    }
+    this.recordFirstHitBeat = Math.max(0, Transport.position);
+    this.recordFirstHitTime = Sampler.context().currentTime;
+  },
+  tearDownCapture() {
+    if (this.captureNode) {
+      try {
+        Sampler.bus().disconnect(this.captureNode);
+      } catch {
+        // Already disconnected.
+      }
+      try {
+        this.captureNode.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+      this.captureNode.onaudioprocess = null;
+      this.captureNode = null;
+    }
+    if (this.captureMute) {
+      try {
+        this.captureMute.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+      this.captureMute = null;
+    }
+  },
   async startRecord() {
     const ctx = Sampler.context();
     await ctx.resume();
-    this.dest = ctx.createMediaStreamDestination();
-    Sampler.bus().connect(this.dest);
-    this.chunks = [];
-    const mimeType = this.recordMimeType();
-    this.recorder = mimeType
-      ? new MediaRecorder(this.dest.stream, { mimeType })
-      : new MediaRecorder(this.dest.stream);
-    this.recorder.addEventListener("dataavailable", (event) => {
-      if (event.data.size > 0) {
-        this.chunks.push(event.data);
+    this.tearDownCapture();
+    this.pcmChunks = [];
+    this.recordFirstHitBeat = null;
+    this.recordFirstHitTime = null;
+    this.recordStartTime = ctx.currentTime;
+    const punch = Math.max(0, Transport.position);
+    this.recordStartBeat = punch;
+
+    // PCM tap — full take until Record stop (no MediaRecorder / WebM crop).
+    const processor = ctx.createScriptProcessor(4096, 1, 1);
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    processor.onaudioprocess = (event) => {
+      if (!this.captureNode) {
+        return;
       }
-    });
-    if (
-      Transport.loop &&
-      (Transport.position < Transport.loopStart ||
-        Transport.position >= Transport.loopEnd)
-    ) {
-      Transport.position = Transport.loopStart;
-      Transport.lastBeat = Math.floor(Transport.position) - 1;
-      Transport.syncUi();
-    }
-    // Start transport first so punch-in matches the first captured audio.
+      const input = event.inputBuffer.getChannelData(0);
+      this.pcmChunks.push(new Float32Array(input));
+    };
+    Sampler.bus().connect(processor);
+    processor.connect(mute);
+    mute.connect(ctx.destination);
+    this.captureNode = processor;
+    this.captureMute = mute;
+
     if (Transport.state !== "playing") {
-      Transport.play();
+      Transport.play({ preservePosition: true });
     }
-    const startBeat = Transport.position;
-    this.recorder.addEventListener("stop", () => this.finishRecord(startBeat));
-    this.recordStartBeat = startBeat;
     this.recording = true;
-    this.recorder.start();
     const { header } = this.els(this.activeId);
     if (header?.classList.contains("is-folded")) {
       this.toggleFold(this.activeId);
@@ -125,50 +170,53 @@ export const recordApi = {
     this.syncRecordUi();
   },
   stopRecord() {
-    if (!this.recording || !this.recorder) {
+    if (!this.recording) {
       return;
     }
     this.recording = false;
-    if (this.recorder.state !== "inactive") {
-      this.recorder.stop();
-    }
     this.syncRecordUi();
+    this.finishRecord(this.recordStartBeat);
   },
   placeRecordedClip(buffer, startBeat) {
-    // Always leave the take where recording started — no loop snap/crop.
     const punch = Math.max(0, Number(startBeat) || 0);
-    return { startBeat: punch, offset: 0, duration: buffer.duration };
+    const hit =
+      this.recordFirstHitBeat != null &&
+      Number.isFinite(this.recordFirstHitBeat)
+        ? Math.max(punch, this.recordFirstHitBeat)
+        : punch;
+    // Audio-clock offset matches the PCM buffer (no transport/codec lag).
+    let offset = 0;
+    if (
+      this.recordFirstHitTime != null &&
+      Number.isFinite(this.recordFirstHitTime) &&
+      Number.isFinite(this.recordStartTime)
+    ) {
+      offset = Math.max(0, this.recordFirstHitTime - this.recordStartTime);
+    }
+    offset = Math.min(offset, Math.max(0, buffer.duration - 0.05));
+    return {
+      startBeat: hit,
+      offset,
+      duration: buffer.duration - offset,
+    };
   },
-  async finishRecord(startBeat = this.recordStartBeat) {
-    if (this.dest) {
-      try {
-        Sampler.bus().disconnect(this.dest);
-      } catch {
-        // Already disconnected.
-      }
-      this.dest = null;
-    }
-    const chunks = this.chunks;
-    this.chunks = [];
-    this.recorder = null;
-    if (chunks.length === 0) {
+  finishRecord(startBeat = this.recordStartBeat) {
+    this.tearDownCapture();
+    const punch = Math.max(0, Number(startBeat) || this.recordStartBeat || 0);
+    const chunks = this.pcmChunks;
+    this.pcmChunks = [];
+    const buffer = mergePcmChunks(chunks, Sampler.context().sampleRate);
+    if (!buffer || buffer.duration < 0.05) {
+      this.recordFirstHitBeat = null;
+      this.recordFirstHitTime = null;
       return;
     }
-    const blob = new Blob(chunks);
-    if (blob.size < 80) {
-      return;
+    const placed = this.placeRecordedClip(buffer, punch);
+    this.addClip(this.activeId, buffer, placed.startBeat, placed);
+    if (Transport.state === "playing") {
+      this.startPlayback();
     }
-    try {
-      const buffer = await Sampler.context().decodeAudioData(
-        await blob.arrayBuffer()
-      );
-      if (buffer.duration < 0.05) {
-        return;
-      }
-      const placed = this.placeRecordedClip(buffer, startBeat);
-      this.addClip(this.activeId, buffer, placed.startBeat, placed);
-    } catch {
-      // Skip a take that no longer decodes.
-    }
+    this.recordFirstHitBeat = null;
+    this.recordFirstHitTime = null;
   },
 };
