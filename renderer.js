@@ -32,15 +32,40 @@ bindRack();
 
 function inSamplerUi(target) {
   return Boolean(
-    target?.closest?.("#sampler, .sampler-fx, #letterKeys, #pitchKeys")
+    target?.closest?.(
+      "#sampler, .sampler-fx, #letterKeys, #pitchKeys, .tab-panel[data-panel='sampler']"
+    )
   );
 }
+
+function inMainPanel(target) {
+  return Boolean(target?.closest?.("main"));
+}
+
+/** Last click region: main panel → transport; sampler → audition. */
+let spaceAuditions = false;
+
+window.addEventListener(
+  "pointerdown",
+  (event) => {
+    const target = event.target;
+    if (inMainPanel(target)) {
+      spaceAuditions = false;
+    } else if (inSamplerUi(target)) {
+      spaceAuditions = true;
+    }
+  },
+  true
+);
 
 function shouldAuditionSample(target) {
   if (!Sampler.buffer || Rack.tab === "audio") {
     return false;
   }
-  return Rack.tab === "sampler" || inSamplerUi(target);
+  if (inMainPanel(target)) {
+    return false;
+  }
+  return spaceAuditions || inSamplerUi(target);
 }
 
 function auditionSample() {
