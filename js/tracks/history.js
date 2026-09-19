@@ -35,6 +35,7 @@ export const historyApi = {
       selected: this.selected
         ? { trackId: this.selected.trackId, clipId: this.selected.clipId }
         : null,
+      selectedClipIds: this.selectedClipIds.slice(),
     };
   },
 
@@ -213,6 +214,13 @@ export const historyApi = {
         this.findClip(snap.selected.trackId, snap.selected.clipId)
       ) {
         this.selectClip(snap.selected.trackId, snap.selected.clipId);
+        const ids = (snap.selectedClipIds || [snap.selected.clipId])
+          .map(String)
+          .filter((id) => this.findClip(snap.selected.trackId, id));
+        if (ids.length > 0) {
+          this.selectedClipIds = ids;
+          this.syncClipSelectionUi();
+        }
       } else {
         this.selectClip(null);
       }

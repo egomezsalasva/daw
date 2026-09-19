@@ -45,9 +45,13 @@ export const Library = {
   items: [],
   folders: [],
   selectedId: null,
+  /** @type {string[]} multi-select (shift+click takes in one column) */
+  selectedIds: [],
+  selectionAnchorId: null,
   nextId: 1,
   nextFolderId: 1,
   pendingRemoveId: null,
+  pendingRemoveIds: null,
   pendingRemoveFolderId: null,
   query: "",
   /** @type {string[]} folder ids drilled into (Miller path) */
@@ -84,6 +88,8 @@ export const Library = {
     this.nextId += 1;
     this.items.unshift(item);
     this.selectedId = item.id;
+    this.selectedIds = [item.id];
+    this.selectionAnchorId = item.id;
     this.render();
     this.persist(item);
     return item;
@@ -210,7 +216,59 @@ export const Library = {
     if (!this.items.some((entry) => entry.id === String(id))) {
       return;
     }
-    this.selectedId = String(id);
+    const takeId = String(id);
+    this.selectedId = takeId;
+    this.selectedIds = [takeId];
+    this.selectionAnchorId = takeId;
+    this.render();
+  },
+
+  itemsForColumn(columnIndex) {
+    if (this.query) {
+      return this.filteredItems();
+    }
+    if (columnIndex <= 0) {
+      return this.itemsInFolder(ROOT);
+    }
+    const folderId = this.path[columnIndex - 1];
+    return folderId ? this.itemsInFolder(folderId) : [];
+  },
+
+  selectItem(item, columnIndex, { shiftKey = false } = {}) {
+    const takeId = String(item.id);
+    this.path = this.path.slice(0, columnIndex);
+    const list = this.itemsForColumn(columnIndex);
+    const inColumn = (id) =>
+      list.some((entry) => String(entry.id) === String(id));
+
+    if (shiftKey) {
+      // Hold shift and click takes in the same column to build a multi-select.
+      let next = this.selectedIds.map(String).filter(inColumn);
+      if (next.length === 0 && this.selectedId && inColumn(this.selectedId)) {
+        next = [String(this.selectedId)];
+      }
+      if (next.includes(takeId)) {
+        if (next.length > 1) {
+          next = next.filter((id) => id !== takeId);
+        }
+      } else {
+        next.push(takeId);
+      }
+      if (next.length === 0) {
+        next = [takeId];
+      }
+      this.selectedIds = next;
+      this.selectedId = takeId;
+      if (!this.selectionAnchorId || !inColumn(this.selectionAnchorId)) {
+        this.selectionAnchorId = next[0];
+      }
+      this.render();
+      return;
+    }
+
+    this.selectedId = takeId;
+    this.selectedIds = [takeId];
+    this.selectionAnchorId = takeId;
     this.render();
   },
 
@@ -225,6 +283,8 @@ export const Library = {
     }
     this.stash();
     this.selectedId = item.id;
+    this.selectedIds = [item.id];
+    this.selectionAnchorId = item.id;
     Sampler.stopPlayback();
     Sampler.buffer = item.buffer;
     Sampler.sampleName = item.name;
@@ -473,6 +533,7 @@ export const Library = {
       }
     }
     this.pendingRemoveId = null;
+    this.pendingRemoveIds = null;
     this.pendingRemoveFolderId = folder.id;
     const count = takes.length;
     confirmMessage.textContent =
@@ -505,6 +566,10 @@ export const Library = {
         Sampler.stopPlayback();
       }
       this.forget(takeId);
+      this.selectedIds = this.selectedIds.filter((entry) => entry !== takeId);
+      if (this.selectionAnchorId === takeId) {
+        this.selectionAnchorId = null;
+      }
       if (this.selectedId === takeId || Sampler.buffer === removed.buffer) {
         clearedSelection = true;
         this.selectedId = null;
@@ -541,31 +606,61 @@ export const Library = {
   },
 
   async askRemove(id) {
-    const item = this.items.find((entry) => entry.id === id);
-    if (!item) {
+    const ids =
+      this.selectedIds.includes(String(id)) && this.selectedIds.length > 1
+        ? this.selectedIds.slice()
+        : [String(id)];
+    await this.askRemoveIds(ids);
+  },
+
+  async askRemoveIds(ids) {
+    const unique = [...new Set(ids.map(String))].filter((id) =>
+      this.items.some((entry) => entry.id === id)
+    );
+    if (unique.length === 0) {
       return;
     }
-    const packs = await Pack.packsUsingTake(id);
-    if (packs.length > 0) {
+
+    const locked = [];
+    for (const id of unique) {
+      const packs = await Pack.packsUsingTake(id);
+      if (packs.length > 0) {
+        const item = this.items.find((entry) => entry.id === id);
+        locked.push({ name: item?.name || id, packs });
+      }
+    }
+    if (locked.length > 0) {
+      const first = locked[0];
+      const packs = first.packs;
       const list =
         packs.length === 1
           ? packs[0]
           : packs.length === 2
             ? `${packs[0]} and ${packs[1]}`
             : `${packs.slice(0, -1).join(", ")}, and ${packs[packs.length - 1]}`;
+      const extra =
+        locked.length > 1
+          ? ` (${locked.length - 1} more selected take${locked.length === 2 ? "" : "s"} also locked)`
+          : "";
       document.getElementById("clipLockedMessage").textContent =
-        `Can't remove ${item.name}. It's used by ${list}. Delete the pack first.`;
+        `Can't remove ${first.name}. It's used by ${list}. Delete the pack first.${extra}`;
       document.getElementById("clipLockedModal").showModal();
       return;
     }
+
     this.pendingRemoveFolderId = null;
-    this.pendingRemoveId = id;
-    confirmMessage.textContent = `Remove ${item.name}?`;
+    this.pendingRemoveId = null;
+    this.pendingRemoveIds = unique;
+    confirmMessage.textContent =
+      unique.length === 1
+        ? `Remove ${this.items.find((entry) => entry.id === unique[0])?.name || "take"}?`
+        : `Remove ${unique.length} takes?`;
     confirmModal.showModal();
   },
 
   cancelRemove() {
     this.pendingRemoveId = null;
+    this.pendingRemoveIds = null;
     this.pendingRemoveFolderId = null;
     if (confirmModal.open) {
       confirmModal.close();
@@ -574,8 +669,10 @@ export const Library = {
 
   confirmRemove() {
     const takeId = this.pendingRemoveId;
+    const takeIds = this.pendingRemoveIds;
     const folderId = this.pendingRemoveFolderId;
     this.pendingRemoveId = null;
+    this.pendingRemoveIds = null;
     this.pendingRemoveFolderId = null;
     if (confirmModal.open) {
       confirmModal.close();
@@ -584,34 +681,52 @@ export const Library = {
       this.deleteFolder(folderId);
       return;
     }
+    if (takeIds?.length) {
+      this.removeMany(takeIds);
+      return;
+    }
     if (takeId) {
       this.remove(takeId);
     }
   },
 
-  remove(id) {
-    const index = this.items.findIndex((entry) => entry.id === id);
-    if (index === -1) {
-      return;
+  removeMany(ids) {
+    const unique = [...new Set(ids.map(String))];
+    let clearedSampler = false;
+    unique.forEach((id) => {
+      const index = this.items.findIndex((entry) => entry.id === id);
+      if (index === -1) {
+        return;
+      }
+      const [removed] = this.items.splice(index, 1);
+      Pack.dropTake(id);
+      if (Sampler.playBinding?.takeId === String(id)) {
+        Sampler.stopPlayback();
+      }
+      this.forget(id);
+      if (this.selectedId === id || Sampler.buffer === removed.buffer) {
+        clearedSampler = true;
+      }
+      this.selectedIds = this.selectedIds.filter((entry) => entry !== id);
+    });
+    if (clearedSampler) {
+      const next = this.items[0];
+      if (next) {
+        this.select(next.id);
+        return;
+      }
+      this.selectedId = null;
+      this.selectedIds = [];
+      this.selectionAnchorId = null;
+      Sampler.clear("Drop an audio file");
+    } else if (this.selectedId && !this.selectedIds.includes(this.selectedId)) {
+      this.selectedIds = this.selectedId ? [this.selectedId] : [];
     }
-    const [removed] = this.items.splice(index, 1);
-    Pack.dropTake(id);
-    if (Sampler.playBinding?.takeId === String(id)) {
-      Sampler.stopPlayback();
-    }
-    this.forget(id);
-    if (this.selectedId !== id && Sampler.buffer !== removed.buffer) {
-      this.render();
-      return;
-    }
-    const next = this.items[index] || this.items[index - 1];
-    if (next) {
-      this.select(next.id);
-      return;
-    }
-    this.selectedId = null;
-    Sampler.clear("Drop an audio file");
     this.render();
+  },
+
+  remove(id) {
+    this.removeMany([id]);
   },
 
   makeFolderRow(folder, columnIndex, selected) {
@@ -650,7 +765,10 @@ export const Library = {
     row.className = "audio-item";
     row.draggable = true;
     row.dataset.takeId = item.id;
-    if (item.id === this.selectedId) {
+    if (
+      this.selectedIds.map(String).includes(String(item.id)) ||
+      String(item.id) === String(this.selectedId)
+    ) {
       row.classList.add("is-selected");
     }
     const title = document.createElement("span");
@@ -676,13 +794,43 @@ export const Library = {
       },
     });
     row.append(rowIcon(AUDIO_ICON), title, split, bin);
-    row.addEventListener("click", () => {
-      // Close any deeper folder columns (Finder-style file selection).
-      this.path = this.path.slice(0, columnIndex);
-      this.highlight(item.id);
+
+    // Mac/Electron: HTML5 drag eats shift-clicks. Select on mousedown with
+    // preventDefault when Shift or Cmd is held; ignore the following click.
+    let ignoreClick = false;
+    row.addEventListener("mousedown", (event) => {
+      if (event.button !== 0 || event.target.closest("button")) {
+        return;
+      }
+      const additive = event.shiftKey || event.metaKey;
+      if (additive) {
+        event.preventDefault();
+        ignoreClick = true;
+        this.selectItem(item, columnIndex, { shiftKey: true });
+      }
     });
-    row.addEventListener("dblclick", () => this.openInSampler(item.id));
+    row.addEventListener("click", (event) => {
+      if (event.target.closest("button")) {
+        return;
+      }
+      if (ignoreClick || event.shiftKey || event.metaKey) {
+        ignoreClick = false;
+        event.preventDefault();
+        return;
+      }
+      this.selectItem(item, columnIndex, { shiftKey: false });
+    });
+    row.addEventListener("dblclick", (event) => {
+      if (event.target.closest("button")) {
+        return;
+      }
+      this.openInSampler(item.id);
+    });
     row.addEventListener("dragstart", (event) => {
+      if (event.shiftKey || event.metaKey || event.ctrlKey || ignoreClick) {
+        event.preventDefault();
+        return;
+      }
       this.dragTakeId = item.id;
       row.classList.add("is-dragging");
       event.dataTransfer.effectAllowed = "move";
@@ -690,6 +838,7 @@ export const Library = {
     });
     row.addEventListener("dragend", () => {
       this.dragTakeId = null;
+      ignoreClick = false;
       row.classList.remove("is-dragging");
       audioColumns
         ?.querySelectorAll(".audio-column.is-drop")
@@ -860,7 +1009,7 @@ export const Library = {
     header.append(name, count);
     const list = document.createElement("ul");
     list.className = "audio-column-list";
-    matches.forEach((item) => list.append(this.makeItemRow(item)));
+    matches.forEach((item) => list.append(this.makeItemRow(item, 0)));
     column.append(header, list);
     this.bindColumnResize(column);
     audioColumns.append(column);
@@ -903,6 +1052,7 @@ export function bindLibrary() {
   });
   confirmModal.addEventListener("cancel", () => {
     Library.pendingRemoveId = null;
+    Library.pendingRemoveIds = null;
     Library.pendingRemoveFolderId = null;
   });
   audioSearch?.addEventListener("input", () => {

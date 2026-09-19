@@ -24,7 +24,28 @@ export const dragApi = {
     }
     event.preventDefault();
     event.stopPropagation();
-    this.selectClip(trackId, clipId);
+
+    // Shift / Cmd on clip body: multi-select on the same track (no drag).
+    // Shift on trim edges still means stretch (handled below).
+    if (
+      (event.shiftKey || event.metaKey) &&
+      !event.target.closest(".track-clip-trim")
+    ) {
+      this.selectClip(trackId, clipId, { additive: true });
+      return;
+    }
+
+    const tid = String(trackId);
+    const cid = String(clipId);
+    const inMulti =
+      this.selected?.trackId === tid &&
+      this.selectedClipIds.map(String).includes(cid);
+    if (inMulti) {
+      this.selected = { trackId: tid, clipId: cid };
+    } else {
+      this.selectClip(trackId, clipId);
+    }
+
     const el = this.clipEl(trackId, clipId);
     const marker = el ? this.hitClipTransient(clip, el, event.clientX) : null;
     if (marker !== null && !event.target.closest(".track-clip-trim")) {
@@ -52,15 +73,40 @@ export const dragApi = {
         ? "left"
         : "right"
       : "move";
+
+    const moveIds =
+      type === "move" &&
+      this.selected?.trackId === tid &&
+      this.selectedClipIds.length > 1
+        ? this.selectedClipIds.map(String)
+        : [cid];
+    const origins = moveIds
+      .map((id) => {
+        const entry = this.findClip(trackId, id);
+        if (!entry) {
+          return null;
+        }
+        return {
+          clipId: String(id),
+          startBeat: entry.startBeat,
+          warps: (entry.warps || []).map((warp) => ({ ...warp })),
+        };
+      })
+      .filter(Boolean);
+
     this.beginHistory();
     el?.setPointerCapture(event.pointerId);
-    el?.classList.add("is-dragging");
+    moveIds.forEach((id) => {
+      this.clipEl(trackId, id)?.classList.add("is-dragging");
+    });
     document.body.classList.add("is-dragging-clip");
     this.clipDrag = {
       type,
       stretch: event.shiftKey && type !== "move",
-      trackId,
-      clipId,
+      trackId: tid,
+      clipId: cid,
+      moveIds,
+      origins,
       pointerId: event.pointerId,
       startX: event.clientX,
       startBeat: clip.startBeat,
@@ -125,29 +171,55 @@ export const dragApi = {
     const bpm = Transport.bpm;
     const deltaSec = deltaBeats * (60 / bpm);
     if (drag.type === "move") {
-      const nextStart = Math.max(0, drag.startBeat + deltaBeats);
-      if (Math.abs(nextStart - clip.startBeat) > 0.0001) {
-        drag.moved = true;
-      }
-      clip.startBeat = nextStart;
-      clip.warps = drag.warps.map((warp) => ({
-        ...warp,
-        beat: warp.beat + (nextStart - drag.startBeat),
-      }));
+      const origins = drag.origins?.length
+        ? drag.origins
+        : [
+            {
+              clipId: drag.clipId,
+              startBeat: drag.startBeat,
+              warps: drag.warps,
+            },
+          ];
+      const minOrigin = Math.min(...origins.map((entry) => entry.startBeat));
+      const delta = Math.max(-minOrigin, deltaBeats);
+      origins.forEach((origin) => {
+        const entry = this.findClip(drag.trackId, origin.clipId);
+        if (!entry) {
+          return;
+        }
+        const nextStart = origin.startBeat + delta;
+        if (Math.abs(nextStart - entry.startBeat) > 0.0001) {
+          drag.moved = true;
+        }
+        entry.startBeat = nextStart;
+        entry.warps = origin.warps.map((warp) => ({
+          ...warp,
+          beat: warp.beat + delta,
+        }));
+      });
       const nextTrack = this.laneAt(event.clientY);
       if (nextTrack && nextTrack !== drag.trackId) {
-        const list = this.clips[drag.trackId];
-        const index = list.findIndex((entry) => entry.id === drag.clipId);
-        if (index !== -1) {
+        const fromId = drag.trackId;
+        const toId = nextTrack;
+        const moveIds = origins.map((entry) => entry.clipId);
+        moveIds.forEach((id) => {
+          const list = this.clips[fromId];
+          const index = list.findIndex((entry) => String(entry.id) === id);
+          if (index === -1) {
+            return;
+          }
           const [moved] = list.splice(index, 1);
-          this.clips[nextTrack].push(moved);
-          this.els(nextTrack).lane.append(
-            this.clipEl(drag.trackId, drag.clipId)
-          );
-          drag.trackId = nextTrack;
-          drag.moved = true;
-          this.selectClip(nextTrack, drag.clipId);
-        }
+          this.clips[toId].push(moved);
+          const node = this.clipEl(fromId, id);
+          if (node) {
+            this.els(toId).lane.append(node);
+          }
+        });
+        drag.trackId = toId;
+        drag.moved = true;
+        this.selected = { trackId: toId, clipId: drag.clipId };
+        this.selectedClipIds = moveIds.slice();
+        this.syncClipSelectionUi();
       }
     } else if (drag.stretch) {
       const startOut = drag.duration / drag.rate;
@@ -233,11 +305,14 @@ export const dragApi = {
     if (!drag || event.pointerId !== drag.pointerId) {
       return;
     }
-    const el = this.clipEl(drag.trackId, drag.clipId);
-    if (el?.hasPointerCapture(event.pointerId)) {
-      el.releasePointerCapture(event.pointerId);
-    }
-    el?.classList.remove("is-dragging");
+    const moveIds = drag.moveIds?.length ? drag.moveIds : [drag.clipId];
+    moveIds.forEach((id) => {
+      const node = this.clipEl(drag.trackId, id);
+      if (node?.hasPointerCapture?.(event.pointerId)) {
+        node.releasePointerCapture(event.pointerId);
+      }
+      node?.classList.remove("is-dragging");
+    });
     document.body.classList.remove("is-dragging-clip");
     const moved = drag.moved;
     const trackId = drag.trackId;
@@ -246,7 +321,7 @@ export const dragApi = {
     if (moved) {
       this.commitHistory();
       this.layoutClips();
-      this.redrawClip(trackId, clipId);
+      moveIds.forEach((id) => this.redrawClip(trackId, id));
     } else {
       this.revertPendingClip(clipId);
     }

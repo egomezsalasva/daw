@@ -27,6 +27,10 @@ export const Transport = {
   lastBeat: -1,
   lastFrame: null,
   rafId: null,
+  /** Beats left in record count-in (0 = none). */
+  countInRemaining: 0,
+  countInLastBeat: -1,
+  countInTotal: 0,
 
   play(options = {}) {
     if (this.state === "playing") {
@@ -44,7 +48,9 @@ export const Transport = {
     this.lastBeat = Math.floor(this.position) - 1;
     this.rafId = requestAnimationFrame((next) => this.tick(next));
     this.syncUi();
-    Tracks.startPlayback();
+    if (this.countInRemaining <= 0) {
+      Tracks.startPlayback();
+    }
   },
 
   pause() {
@@ -52,15 +58,21 @@ export const Transport = {
       return;
     }
     this.state = "paused";
+    const cancelPending = Tracks.pendingCapture;
+    this.clearCountIn();
     this.stopClock();
     this.syncUi();
     Tracks.stopPlayback();
+    if (cancelPending && Tracks.recording) {
+      Tracks.stopRecord();
+    }
   },
 
   stop() {
     this.state = "stopped";
     this.position = 0;
     this.lastBeat = -1;
+    this.clearCountIn();
     this.stopClock();
     this.syncUi();
     Tracks.stopPlayback();
@@ -77,6 +89,19 @@ export const Transport = {
     this.lastFrame = null;
   },
 
+  beginCountIn(bars = 2) {
+    this.countInTotal = Math.max(1, bars) * BEATS_PER_BAR;
+    this.countInRemaining = this.countInTotal;
+    this.countInLastBeat = -1;
+    this.lastFrame = null;
+  },
+
+  clearCountIn() {
+    this.countInRemaining = 0;
+    this.countInLastBeat = -1;
+    this.countInTotal = 0;
+  },
+
   tick(timestamp) {
     if (this.state !== "playing") {
       return;
@@ -84,6 +109,25 @@ export const Transport = {
 
     if (this.seek) {
       this.lastFrame = timestamp;
+      this.syncUi();
+      this.rafId = requestAnimationFrame((next) => this.tick(next));
+      return;
+    }
+
+    if (this.countInRemaining > 0) {
+      if (this.lastFrame !== null) {
+        const elapsedBeats =
+          ((timestamp - this.lastFrame) / 1000) * (this.bpm / 60);
+        this.countInRemaining -= elapsedBeats;
+      }
+      this.lastFrame = timestamp;
+      this.clickCountIn();
+      if (this.countInRemaining <= 0) {
+        this.clearCountIn();
+        Tracks.onCountInComplete?.();
+        this.lastBeat = Math.floor(this.position) - 1;
+        Tracks.startPlayback();
+      }
       this.syncUi();
       this.rafId = requestAnimationFrame((next) => this.tick(next));
       return;
@@ -272,6 +316,19 @@ export const Transport = {
       return;
     }
     this.lastBeat = beat;
+    this.playClick(beat % BEATS_PER_BAR === 0);
+  },
+
+  clickCountIn() {
+    if (this.countInTotal <= 0) {
+      return;
+    }
+    const progressed = this.countInTotal - this.countInRemaining;
+    const beat = Math.floor(Math.max(0, progressed));
+    if (beat === this.countInLastBeat || beat >= this.countInTotal) {
+      return;
+    }
+    this.countInLastBeat = beat;
     this.playClick(beat % BEATS_PER_BAR === 0);
   },
 

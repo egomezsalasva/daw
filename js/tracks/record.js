@@ -227,6 +227,8 @@ export const recordApi = {
     if (
       !this.recording ||
       this.keyRecordMode ||
+      this.pendingCapture ||
+      Transport.countInRemaining > 0 ||
       this.recordFirstHitBeat != null
     ) {
       return;
@@ -260,38 +262,65 @@ export const recordApi = {
     }
   },
 
+  beginCapture() {
+    const ctx = Sampler.context();
+    this.tearDownCapture();
+    this.pcmChunks = [];
+    this.recordFirstHitBeat = null;
+    this.recordFirstHitTime = null;
+    this.recordStartTime = ctx.currentTime;
+    this.recordStartBeat = Math.max(0, Transport.position);
+
+    const processor = ctx.createScriptProcessor(4096, 1, 1);
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    processor.onaudioprocess = (event) => {
+      if (!this.captureNode) {
+        return;
+      }
+      const input = event.inputBuffer.getChannelData(0);
+      this.pcmChunks.push(new Float32Array(input));
+    };
+    Sampler.bus().connect(processor);
+    processor.connect(mute);
+    mute.connect(ctx.destination);
+    this.captureNode = processor;
+    this.captureMute = mute;
+  },
+
+  onCountInComplete() {
+    if (!this.recording || !this.pendingCapture) {
+      this.pendingCapture = false;
+      return;
+    }
+    this.pendingCapture = false;
+    if (!this.keyRecordMode) {
+      this.beginCapture();
+    }
+  },
+
   async startRecord() {
     const ctx = Sampler.context();
     await ctx.resume();
-    if (Transport.state !== "playing") {
-      Transport.play({ preservePosition: true });
-    }
     this.recording = true;
+    this.pendingCapture = false;
+    this.recordStartBeat = Math.max(0, Transport.position);
 
-    if (!this.keyRecordMode) {
-      this.tearDownCapture();
-      this.pcmChunks = [];
-      this.recordFirstHitBeat = null;
-      this.recordFirstHitTime = null;
-      this.recordStartTime = ctx.currentTime;
-      const punch = Math.max(0, Transport.position);
-      this.recordStartBeat = punch;
-
-      const processor = ctx.createScriptProcessor(4096, 1, 1);
-      const mute = ctx.createGain();
-      mute.gain.value = 0;
-      processor.onaudioprocess = (event) => {
-        if (!this.captureNode) {
-          return;
-        }
-        const input = event.inputBuffer.getChannelData(0);
-        this.pcmChunks.push(new Float32Array(input));
-      };
-      Sampler.bus().connect(processor);
-      processor.connect(mute);
-      mute.connect(ctx.destination);
-      this.captureNode = processor;
-      this.captureMute = mute;
+    const useCountIn = Transport.metronome;
+    if (useCountIn) {
+      this.pendingCapture = true;
+      this.stopPlayback();
+      Transport.beginCountIn(2);
+      if (Transport.state !== "playing") {
+        Transport.play({ preservePosition: true });
+      }
+    } else {
+      if (Transport.state !== "playing") {
+        Transport.play({ preservePosition: true });
+      }
+      if (!this.keyRecordMode) {
+        this.beginCapture();
+      }
     }
 
     const { header } = this.els(this.activeId);
@@ -305,12 +334,19 @@ export const recordApi = {
     if (!this.recording) {
       return;
     }
+    const wasPending = this.pendingCapture || Transport.countInRemaining > 0;
     this.recording = false;
+    this.pendingCapture = false;
+    Transport.clearCountIn();
     this.syncRecordUi();
     if (this.keyRecordMode) {
       if (Transport.state === "playing") {
         this.startPlayback();
       }
+      return;
+    }
+    if (wasPending && !this.captureNode) {
+      this.pcmChunks = [];
       return;
     }
     this.finishCaptureRecord(this.recordStartBeat);
@@ -363,7 +399,17 @@ export const recordApi = {
    * Key mode: each key places a clip of the played slice at the playhead.
    */
   recordHitClip({ buffer, offset = 0, duration, rate = 1 } = {}) {
-    if (!this.recording || !this.keyRecordMode || !buffer) {
+    if (
+      !this.recording ||
+      this.pendingCapture ||
+      Transport.countInRemaining > 0
+    ) {
+      if (!this.keyRecordMode) {
+        this.markRecordHit();
+      }
+      return;
+    }
+    if (!this.keyRecordMode || !buffer) {
       this.markRecordHit();
       return;
     }

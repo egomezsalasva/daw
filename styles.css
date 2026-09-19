@@ -753,6 +753,8 @@ body.is-resizing-audio-column .audio-folder-row {
   color: #c8c8c8;
   font-size: 11px;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .audio-item.is-dragging {
@@ -764,8 +766,9 @@ body.is-resizing-audio-column .audio-folder-row {
 }
 
 .audio-item.is-selected {
-  background: #2a2a2a;
+  background: #3a3a3a;
   color: #fff;
+  box-shadow: inset 2px 0 0 #c45a4c;
 }
 
 .audio-item-name {

@@ -285,10 +285,16 @@ export const clipsApi = {
     remove.addEventListener("click", (event) => {
       event.stopPropagation();
       const current = el.closest(".track-lane")?.dataset.track;
-      if (current) {
-        this.selectClip(current, id);
-        this.removeSelected();
+      if (!current) {
+        return;
       }
+      const inMulti =
+        this.selected?.trackId === String(current) &&
+        this.selectedClipIds.map(String).includes(String(id));
+      if (!inMulti) {
+        this.selectClip(current, id);
+      }
+      this.removeSelected();
     });
     const left = document.createElement("span");
     left.className = "track-clip-trim is-left";
@@ -517,32 +523,65 @@ export const clipsApi = {
     this.selectClip(trackId, id);
     requestAnimationFrame(() => this.redrawClip(trackId, id));
   },
-  selectClip(trackId, clipId) {
-    this.selected =
-      trackId && clipId ? { trackId: String(trackId), clipId } : null;
-    if (this.selected) {
-      this.setActive(this.selected.trackId);
+  selectClip(trackId, clipId, { additive = false } = {}) {
+    if (!trackId || !clipId) {
+      this.selected = null;
+      this.selectedClipIds = [];
+      this.syncClipSelectionUi();
+      return;
     }
-    document.querySelectorAll(".track-clip").forEach((el) => {
-      el.classList.toggle(
-        "is-selected",
-        Boolean(this.selected && el.dataset.clip === this.selected.clipId)
-      );
-    });
+    const tid = String(trackId);
+    const cid = String(clipId);
+
+    if (additive && this.selected && this.selected.trackId === tid) {
+      const set = new Set(this.selectedClipIds.map(String));
+      if (set.has(cid)) {
+        if (set.size > 1) {
+          set.delete(cid);
+        }
+      } else {
+        set.add(cid);
+      }
+      this.selectedClipIds = [...set];
+      this.selected = { trackId: tid, clipId: cid };
+    } else {
+      this.selected = { trackId: tid, clipId: cid };
+      this.selectedClipIds = [cid];
+    }
+
+    this.setActive(this.selected.trackId);
+    this.syncClipSelectionUi();
     this.syncTransientSlider();
   },
+
+  syncClipSelectionUi() {
+    const trackId = this.selected?.trackId;
+    const ids = new Set(this.selectedClipIds.map(String));
+    document.querySelectorAll(".track-clip").forEach((el) => {
+      const laneTrack = el.closest(".track-lane")?.dataset.track;
+      el.classList.toggle(
+        "is-selected",
+        Boolean(trackId && laneTrack === trackId && ids.has(el.dataset.clip))
+      );
+    });
+  },
+
   removeSelected() {
-    if (!this.selected) {
+    if (!this.selected || this.selectedClipIds.length === 0) {
       return;
     }
     this.pushHistory();
-    const { trackId, clipId } = this.selected;
+    const trackId = this.selected.trackId;
+    const ids = new Set(this.selectedClipIds.map(String));
     this.clips[trackId] = (this.clips[trackId] || []).filter(
-      (clip) => clip.id !== clipId
+      (clip) => !ids.has(String(clip.id))
     );
     const { lane } = this.els(trackId);
-    lane?.querySelector(`.track-clip[data-clip="${clipId}"]`)?.remove();
+    ids.forEach((clipId) => {
+      lane?.querySelector(`.track-clip[data-clip="${clipId}"]`)?.remove();
+    });
     this.selected = null;
+    this.selectedClipIds = [];
     this.syncTransientSlider();
     if (Transport.state === "playing") {
       this.startPlayback();

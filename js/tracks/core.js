@@ -11,6 +11,8 @@ export const Tracks = {
   trackGains: {},
   clips: { 1: [], 2: [] },
   recording: false,
+  /** Waiting for metronome count-in before capture/key drops. */
+  pendingCapture: false,
   /** When true, each key drops a full-sample clip; otherwise bus capture. */
   keyRecordMode: false,
   recordStartBeat: 0,
@@ -22,6 +24,8 @@ export const Tracks = {
   captureMute: null,
   playSources: [],
   selected: null,
+  /** Clip ids multi-selected on the same track as `selected`. */
+  selectedClipIds: [],
   clipMenu: null,
   clipMenuBound: false,
   clipDrag: null,

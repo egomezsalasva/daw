@@ -264,7 +264,7 @@ export const lanesApi = {
         }
         const clipEl = event.target.closest(".track-clip");
         if (clipEl) {
-          this.selectClip(trackId, clipEl.dataset.clip);
+          // Selection is handled on clip pointerdown (supports shift multi-select).
           return;
         }
         this.selectClip(null);

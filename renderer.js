@@ -152,6 +152,18 @@ window.addEventListener(
       if (Tracks.selected) {
         event.preventDefault();
         Tracks.removeSelected();
+        return;
+      }
+      if (
+        Rack.tab === "audio" &&
+        (Library.selectedIds.length > 0 || Library.selectedId)
+      ) {
+        event.preventDefault();
+        const ids =
+          Library.selectedIds.length > 0
+            ? Library.selectedIds
+            : [Library.selectedId];
+        Library.askRemoveIds(ids);
       }
       return;
     }
