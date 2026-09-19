@@ -27,7 +27,12 @@ export const Rack = {
       panel.classList.toggle("is-open", panel.dataset.panel === tab);
     });
     const audioFocus = tab === "audio";
-    document.getElementById("sampler")?.toggleAttribute("hidden", audioFocus);
+    const ntsFocus = tab === "nts";
+    const samplerFocus = tab === "sampler";
+    document.getElementById("ntsMonitor")?.toggleAttribute("hidden", !ntsFocus);
+    document
+      .getElementById("sampler")
+      ?.toggleAttribute("hidden", !samplerFocus);
     document
       .getElementById("audioBrowser")
       ?.toggleAttribute("hidden", !audioFocus);

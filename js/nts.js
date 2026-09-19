@@ -1,12 +1,4 @@
-import { Rack } from "./rack.js";
 import { Sampler } from "./sampler/core.js";
-import {
-  samplerDrop,
-  samplerHint,
-  samplerName,
-  samplerRecDot,
-  samplerTime,
-} from "./sampler/dom.js";
 import { formatSeconds } from "./util.js";
 
 const NTS_STREAMS = {
@@ -19,6 +11,13 @@ const ntsPlay = document.getElementById("ntsPlay");
 const ntsRefresh = document.getElementById("ntsRefresh");
 const ntsRecord = document.getElementById("ntsRecord");
 const ntsShow = document.getElementById("ntsShow");
+const ntsStage = document.getElementById("ntsStage");
+const ntsIdle = document.getElementById("ntsIdle");
+const ntsName = document.getElementById("ntsName");
+const ntsTime = document.getElementById("ntsTime");
+const ntsRecDot = document.getElementById("ntsRecDot");
+const ntsWaveform = document.getElementById("ntsWaveform");
+const ntsWaveCtx = ntsWaveform?.getContext("2d");
 
 export const Nts = {
   channel: "1",
@@ -28,6 +27,7 @@ export const Nts = {
   chunks: [],
   recordStartedAt: 0,
   recordTimer: null,
+  waveRaf: null,
   shows: { 1: "Live", 2: "Live" },
 
   decodeTitle(text) {
@@ -39,6 +39,26 @@ export const Nts = {
     const name = entry?.now?.embeds?.details?.name;
     const title = entry?.now?.broadcast_title;
     return this.decodeTitle(name || title || "Live");
+  },
+
+  channelLabel() {
+    return `Channel ${this.channel} - ${this.shows[this.channel]}`;
+  },
+
+  syncMonitor() {
+    const label = this.channelLabel();
+    if (ntsIdle) {
+      ntsIdle.textContent = label;
+    }
+    if (ntsName) {
+      ntsName.textContent = label;
+    }
+    const live = this.playing || this.recording;
+    ntsStage?.classList.toggle("is-live", live);
+    ntsStage?.classList.toggle("is-recording", this.recording);
+    if (!live && ntsWaveCtx && ntsWaveform) {
+      ntsWaveCtx.clearRect(0, 0, ntsWaveform.width, ntsWaveform.height);
+    }
   },
 
   syncUi() {
@@ -53,13 +73,96 @@ export const Nts = {
     ntsRecord.classList.toggle("is-recording", this.recording);
     ntsRecord.setAttribute("aria-pressed", this.recording ? "true" : "false");
     ntsShow.textContent = this.shows[this.channel];
-    if (this.recording) {
-      samplerName.textContent = `NTS ${this.channel} ${this.shows[this.channel]}`;
-    } else if (Sampler.preferSample) {
-      samplerName.textContent = Sampler.sampleName;
-    } else if (this.playing) {
-      samplerName.textContent = this.shows[this.channel];
+    this.syncMonitor();
+  },
+
+  sizeWaveCanvas() {
+    if (!ntsWaveform || !ntsWaveCtx) {
+      return { width: 0, height: 0 };
     }
+    const dpr = window.devicePixelRatio || 1;
+    const rect = ntsWaveform.getBoundingClientRect();
+    const width = Math.max(1, Math.floor(rect.width * dpr));
+    const height = Math.max(1, Math.floor(rect.height * dpr));
+    if (ntsWaveform.width !== width || ntsWaveform.height !== height) {
+      ntsWaveform.width = width;
+      ntsWaveform.height = height;
+    }
+    return { width, height };
+  },
+
+  startWave() {
+    Sampler.connectElement(ntsAudio);
+    this.syncMonitor();
+    if (!this.waveRaf) {
+      this.drawWave();
+    }
+  },
+
+  stopWave() {
+    if (this.waveRaf !== null) {
+      cancelAnimationFrame(this.waveRaf);
+      this.waveRaf = null;
+    }
+    this.syncMonitor();
+  },
+
+  drawWave() {
+    const analyser = Sampler.analyser;
+    const liveData = Sampler.liveData;
+    if (!analyser || !liveData || !ntsWaveCtx) {
+      this.waveRaf = null;
+      return;
+    }
+
+    const { width, height } = this.sizeWaveCanvas();
+    analyser.getFloatTimeDomainData(liveData);
+    const data = liveData;
+
+    if (Sampler.previewSamples) {
+      let min = 1;
+      let max = -1;
+      for (let i = 0; i < data.length; i += 1) {
+        const value = data[i];
+        if (value < min) {
+          min = value;
+        }
+        if (value > max) {
+          max = value;
+        }
+        if (i % 64 === 0) {
+          Sampler.previewSamples.push(value);
+        }
+      }
+      if (Sampler.previewPeaks) {
+        Sampler.previewPeaks.push({ min, max });
+      }
+    }
+
+    ntsWaveCtx.clearRect(0, 0, width, height);
+    ntsWaveCtx.fillStyle = "#c45a4c";
+    const mid = height / 2;
+    const step = data.length / width;
+    for (let x = 0; x < width; x += 1) {
+      const start = Math.floor(x * step);
+      const end = Math.max(start + 1, Math.floor((x + 1) * step));
+      let min = 1;
+      let max = -1;
+      for (let i = start; i < end; i += 1) {
+        const value = data[i];
+        if (value < min) {
+          min = value;
+        }
+        if (value > max) {
+          max = value;
+        }
+      }
+      const top = mid + min * mid;
+      const bottom = mid + max * mid;
+      ntsWaveCtx.fillRect(x, top, 1, Math.max(1, bottom - top));
+    }
+
+    this.waveRaf = requestAnimationFrame(() => this.drawWave());
   },
 
   recordMimeType() {
@@ -86,16 +189,14 @@ export const Nts = {
       .play()
       .then(() => {
         this.playing = true;
+        this.startWave();
         this.syncUi();
-        if (Rack.tab === "nts") {
-          Sampler.startLive(ntsAudio, this.shows[this.channel]);
-        }
       })
       .catch((error) => {
         if (error.name === "AbortError") {
           return;
         }
-        Sampler.stopLive();
+        this.stopWave();
         this.playing = false;
         this.syncUi();
       });
@@ -104,7 +205,7 @@ export const Nts = {
   stopRadio() {
     ntsAudio.pause();
     this.playing = false;
-    Sampler.stopLive(Boolean(Sampler.buffer || Sampler.previewPeaks?.length));
+    this.stopWave();
     this.syncUi();
   },
 
@@ -174,7 +275,9 @@ export const Nts = {
 
   async startRecord() {
     if (!ntsAudio.captureStream) {
-      samplerHint.textContent = "Recording is not supported here";
+      if (ntsIdle) {
+        ntsIdle.textContent = "Recording is not supported here";
+      }
       return;
     }
 
@@ -190,10 +293,7 @@ export const Nts = {
     }
 
     Sampler.beginCapture();
-    Sampler.startLive(
-      ntsAudio,
-      `NTS ${this.channel} ${this.shows[this.channel]}`
-    );
+    this.startWave();
 
     const stream = ntsAudio.captureStream();
     const mimeType = this.recordMimeType();
@@ -225,10 +325,15 @@ export const Nts = {
     this.stopRecordClock();
     const tick = () => {
       const elapsed = (performance.now() - this.recordStartedAt) / 1000;
-      samplerRecDot.hidden = false;
-      samplerDrop.classList.add("is-recording");
-      samplerTime.textContent = formatSeconds(elapsed);
-      samplerName.textContent = `NTS ${this.channel} ${this.shows[this.channel]}`;
+      if (ntsRecDot) {
+        ntsRecDot.hidden = false;
+      }
+      if (ntsTime) {
+        ntsTime.textContent = formatSeconds(elapsed);
+      }
+      if (ntsName) {
+        ntsName.textContent = this.channelLabel();
+      }
     };
     tick();
     this.recordTimer = setInterval(tick, 200);
@@ -239,8 +344,12 @@ export const Nts = {
       clearInterval(this.recordTimer);
       this.recordTimer = null;
     }
-    samplerRecDot.hidden = true;
-    samplerDrop.classList.remove("is-recording");
+    if (ntsRecDot) {
+      ntsRecDot.hidden = true;
+    }
+    if (ntsTime && !this.recording) {
+      ntsTime.textContent = "";
+    }
   },
 
   stopRecord() {
@@ -273,8 +382,9 @@ export const Nts = {
     const show = this.shows[this.channel];
     const elapsed = (performance.now() - this.recordStartedAt) / 1000;
     await Sampler.loadBytes(bytes, `NTS ${this.channel} ${show}`, elapsed);
-    samplerTime.textContent = formatSeconds(elapsed);
-    Sampler.draw();
+    if (ntsTime) {
+      ntsTime.textContent = "";
+    }
   },
 
   async refreshShows() {
@@ -306,4 +416,5 @@ export function bindNts() {
       Nts.setChannel(button.dataset.channel)
     );
   });
+  Nts.syncMonitor();
 }

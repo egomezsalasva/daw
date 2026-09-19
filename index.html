@@ -343,7 +343,18 @@
           </div>
           <audio id="ntsAudio" crossorigin="anonymous"></audio>
         </aside>
-        <div class="sampler" id="sampler">
+        <div class="nts-monitor" id="ntsMonitor">
+          <div class="sampler-label">
+            <span class="sampler-name" id="ntsName">Channel 1 - Live</span>
+            <span class="sampler-time" id="ntsTime"></span>
+            <span class="sampler-rec-dot" id="ntsRecDot" hidden></span>
+          </div>
+          <div class="nts-stage" id="ntsStage">
+            <canvas id="ntsWaveform"></canvas>
+            <p class="nts-idle" id="ntsIdle">Channel 1 - Live</p>
+          </div>
+        </div>
+        <div class="sampler" id="sampler" hidden>
           <div class="sampler-label">
             <span id="panelTitle"></span>
             <span class="sampler-name" id="samplerName"></span>
