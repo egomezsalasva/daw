@@ -1,6 +1,7 @@
 import { filterTransients, findTransientCandidates } from "../audio.js";
 import { Library } from "../library.js";
 import { Pack } from "../pack.js";
+import { readFilterMap } from "./filter-map.js";
 import { readReverbMap } from "./reverb-map.js";
 
 export const mapApi = {
@@ -12,6 +13,7 @@ export const mapApi = {
       chunkKeys: { ...this.chunkKeys },
       chunkMidi: { ...this.chunkMidi },
       sliceReverb: { ...this.sliceReverb },
+      sliceFilter: { ...this.sliceFilter },
       pitchKeys: Object.fromEntries(
         Object.entries(this.pitchKeys).map(([letter, binding]) => [
           letter,
@@ -54,6 +56,7 @@ export const mapApi = {
       }
     });
     this.sliceReverb = readReverbMap(map.sliceReverb);
+    this.sliceFilter = readFilterMap(map.sliceFilter);
     this.pitchKeys = {};
     Object.entries(map.pitchKeys || {}).forEach(([letter, binding]) => {
       if (letter && binding) {
@@ -96,6 +99,7 @@ export const mapApi = {
       this.chunkKeys = {};
       this.chunkMidi = {};
       this.sliceReverb = {};
+      this.sliceFilter = {};
       this.selectedPitch = null;
       this.pitchKeys = {};
       this.pitchMidi = {};
@@ -133,6 +137,7 @@ export const mapApi = {
       }
     });
     this.pruneReverb(liveStarts);
+    this.pruneFilter(liveStarts);
     Object.keys(this.pitchKeys).forEach((letter) => {
       if (!liveStarts.has(this.pitchKeys[letter].start)) {
         delete this.pitchKeys[letter];

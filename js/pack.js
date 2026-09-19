@@ -1,5 +1,10 @@
 import { Library } from "./library.js";
 import { Sampler } from "./sampler/core.js";
+import {
+  isDefaultFilter,
+  normalizeFilter,
+  readFilterMap,
+} from "./sampler/filter-map.js";
 import { clampReverb, readReverbMap } from "./sampler/reverb-map.js";
 
 export const Pack = {
@@ -44,7 +49,7 @@ export const Pack = {
   },
 
   bindingShape(binding) {
-    return {
+    const shape = {
       takeId: String(binding.takeId),
       start: Number(binding.start),
       end: Number(binding.end),
@@ -52,6 +57,14 @@ export const Pack = {
       pitched: Boolean(binding.pitched),
       reverb: clampReverb(binding.reverb),
     };
+    if (binding.filterLow != null || binding.filterHigh != null) {
+      const filter = normalizeFilter(binding.filterLow, binding.filterHigh);
+      if (!isDefaultFilter(filter.low, filter.high)) {
+        shape.filterLow = filter.low;
+        shape.filterHigh = filter.high;
+      }
+    }
+    return shape;
   },
 
   assign(letter, binding) {
@@ -62,6 +75,20 @@ export const Pack = {
   assignMidi(note, binding) {
     this.midi[String(note)] = this.bindingShape(binding);
     Sampler.pullFromPack();
+  },
+
+  attachFilter(binding, map, sample) {
+    const stored =
+      map?.sliceFilter?.[sample] || map?.sliceFilter?.[String(sample)];
+    if (!stored) {
+      return binding;
+    }
+    const filter = normalizeFilter(stored.low, stored.high);
+    if (!isDefaultFilter(filter.low, filter.high)) {
+      binding.filterLow = filter.low;
+      binding.filterHigh = filter.high;
+    }
+    return binding;
   },
 
   importTake(takeId, map, buffer) {
@@ -76,14 +103,18 @@ export const Pack = {
         return;
       }
       const sample = Number(start);
-      this.keys[key] = {
-        takeId: String(takeId),
-        start: sample,
-        end: endOf(sample),
-        semitone: 0,
-        pitched: false,
-        reverb: clampReverb(map?.sliceReverb?.[sample]),
-      };
+      this.keys[key] = this.attachFilter(
+        {
+          takeId: String(takeId),
+          start: sample,
+          end: endOf(sample),
+          semitone: 0,
+          pitched: false,
+          reverb: clampReverb(map?.sliceReverb?.[sample]),
+        },
+        map,
+        sample
+      );
     });
     Object.entries(map?.pitchKeys || {}).forEach(([letter, binding]) => {
       const key = String(letter || "").toLowerCase();
@@ -91,14 +122,18 @@ export const Pack = {
         return;
       }
       const sample = Number(binding.start);
-      this.keys[key] = {
-        takeId: String(takeId),
-        start: sample,
-        end: endOf(sample),
-        semitone: Number(binding.semitone) || 0,
-        pitched: true,
-        reverb: clampReverb(binding.reverb ?? map?.sliceReverb?.[sample]),
-      };
+      this.keys[key] = this.attachFilter(
+        {
+          takeId: String(takeId),
+          start: sample,
+          end: endOf(sample),
+          semitone: Number(binding.semitone) || 0,
+          pitched: true,
+          reverb: clampReverb(binding.reverb ?? map?.sliceReverb?.[sample]),
+        },
+        map,
+        sample
+      );
     });
     Object.entries(map?.chunkMidi || {}).forEach(([start, note]) => {
       const key = String(Number(note));
@@ -106,14 +141,18 @@ export const Pack = {
         return;
       }
       const sample = Number(start);
-      this.midi[key] = {
-        takeId: String(takeId),
-        start: sample,
-        end: endOf(sample),
-        semitone: 0,
-        pitched: false,
-        reverb: clampReverb(map?.sliceReverb?.[sample]),
-      };
+      this.midi[key] = this.attachFilter(
+        {
+          takeId: String(takeId),
+          start: sample,
+          end: endOf(sample),
+          semitone: 0,
+          pitched: false,
+          reverb: clampReverb(map?.sliceReverb?.[sample]),
+        },
+        map,
+        sample
+      );
     });
     Object.entries(map?.pitchMidi || {}).forEach(([note, binding]) => {
       const key = String(Number(note));
@@ -121,14 +160,18 @@ export const Pack = {
         return;
       }
       const sample = Number(binding.start);
-      this.midi[key] = {
-        takeId: String(takeId),
-        start: sample,
-        end: endOf(sample),
-        semitone: Number(binding.semitone) || 0,
-        pitched: true,
-        reverb: clampReverb(binding.reverb ?? map?.sliceReverb?.[sample]),
-      };
+      this.midi[key] = this.attachFilter(
+        {
+          takeId: String(takeId),
+          start: sample,
+          end: endOf(sample),
+          semitone: Number(binding.semitone) || 0,
+          pitched: true,
+          reverb: clampReverb(binding.reverb ?? map?.sliceReverb?.[sample]),
+        },
+        map,
+        sample
+      );
     });
   },
 
@@ -236,41 +279,56 @@ export const Pack = {
       if (letter.length !== 1 || !binding) {
         return;
       }
-      this.keys[letter.toLowerCase()] = {
+      this.keys[letter.toLowerCase()] = this.bindingShape({
         takeId: String(binding.takeId),
         start: Number(binding.start),
         end: Number(binding.end),
         semitone: Number(binding.semitone) || 0,
         pitched: Boolean(binding.pitched) || Number(binding.semitone) !== 0,
         reverb: clampReverb(binding.reverb),
-      };
+        filterLow: binding.filterLow,
+        filterHigh: binding.filterHigh,
+      });
     });
     Object.entries(data?.midi || {}).forEach(([note, binding]) => {
       const key = String(Number(note));
       if (!Number.isFinite(Number(note)) || !binding) {
         return;
       }
-      this.midi[key] = {
+      this.midi[key] = this.bindingShape({
         takeId: String(binding.takeId),
         start: Number(binding.start),
         end: Number(binding.end),
         semitone: Number(binding.semitone) || 0,
         pitched: Boolean(binding.pitched) || Number(binding.semitone) !== 0,
         reverb: clampReverb(binding.reverb),
-      };
+        filterLow: binding.filterLow,
+        filterHigh: binding.filterHigh,
+      });
     });
     this.applyMaps(data?.maps);
     [...Object.values(this.keys), ...Object.values(this.midi)].forEach(
       (binding) => {
         const item = Library.items.find((entry) => entry.id === binding.takeId);
-        if (!item || !(binding.reverb > 0)) {
+        if (!item) {
           return;
         }
         item.map = item.map || {};
-        item.map.sliceReverb = {
-          ...(item.map.sliceReverb || {}),
-          [binding.start]: clampReverb(binding.reverb),
-        };
+        if (binding.reverb > 0) {
+          item.map.sliceReverb = {
+            ...(item.map.sliceReverb || {}),
+            [binding.start]: clampReverb(binding.reverb),
+          };
+        }
+        if (binding.filterLow != null || binding.filterHigh != null) {
+          const filter = normalizeFilter(binding.filterLow, binding.filterHigh);
+          if (!isDefaultFilter(filter.low, filter.high)) {
+            item.map.sliceFilter = {
+              ...(item.map.sliceFilter || {}),
+              [binding.start]: filter,
+            };
+          }
+        }
       }
     );
     const current = Library.items.find(
@@ -296,6 +354,7 @@ export const Pack = {
           ? map.suppressedTransients.map(Number)
           : [],
         sliceReverb: readReverbMap(map.sliceReverb),
+        sliceFilter: readFilterMap(map.sliceFilter),
       };
     });
     return maps;
@@ -323,6 +382,7 @@ export const Pack = {
           ? snap.suppressedTransients.map(Number)
           : [],
         sliceReverb: readReverbMap(snap.sliceReverb),
+        sliceFilter: readFilterMap(snap.sliceFilter),
       };
       window.daw?.library?.saveMeta({
         id: item.id,
@@ -500,6 +560,8 @@ export const Pack = {
       item.map.pitchKeys = {};
       item.map.chunkMidi = {};
       item.map.pitchMidi = {};
+      item.map.sliceReverb = {};
+      item.map.sliceFilter = {};
       window.daw?.library?.saveMeta({
         id: item.id,
         map: item.map,

@@ -114,7 +114,8 @@ export const playbackApi = {
       this.buffer,
       Library.selectedId,
       pitched,
-      this.reverbFor(range.start)
+      this.reverbFor(range.start),
+      this.filterFor(range.start)
     );
   },
   playBinding(item, binding) {
@@ -141,7 +142,8 @@ export const playbackApi = {
       buffer,
       String(item.id),
       Boolean(binding.pitched),
-      this.reverbFor(start, String(item.id), binding)
+      this.reverbFor(start, String(item.id), binding),
+      this.filterFor(start, String(item.id), binding)
     );
     return true;
   },
@@ -181,7 +183,8 @@ export const playbackApi = {
     buffer = this.buffer,
     takeId = Library.selectedId,
     pitched = false,
-    reverb = 0
+    reverb = 0,
+    filter = null
   ) {
     if (!buffer) {
       return;
@@ -194,13 +197,13 @@ export const playbackApi = {
     const rate = Math.pow(2, semitone / 12);
     source.playbackRate.value = rate;
     const amount = this.clampReverb(reverb);
+    const freqs = this.normalizeFilter(filter?.low, filter?.high);
     source.onended = () => {
       if (this.source === source) {
         this.stopPlayback();
       }
     };
     this.source = source;
-    this.applyVoiceReverb(amount);
     this.playing = true;
     this.playRate = rate;
     this.playRange = range;
@@ -210,7 +213,10 @@ export const playbackApi = {
       pitched: Boolean(pitched),
       semitone,
       reverb: amount,
+      filterLow: freqs.low,
+      filterHigh: freqs.high,
     };
+    this.applyVoiceReverb(amount);
     this.startedAt = ctx.currentTime;
     source.start(0, offset, duration);
     Tracks.recordHitClip?.({

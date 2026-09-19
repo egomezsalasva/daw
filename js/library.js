@@ -82,6 +82,7 @@ export const Library = {
         suppressedTransients: [],
         chunkKeys: {},
         sliceReverb: {},
+        sliceFilter: {},
         pitchKeys: {},
       },
     };

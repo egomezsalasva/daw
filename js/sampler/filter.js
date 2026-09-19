@@ -1,92 +1,217 @@
-const FREQ_MIN = 20;
-const FREQ_MAX = 20000;
-const FREQ_SPAN = Math.log(FREQ_MAX / FREQ_MIN);
-const FREQ_STEPS = 1000;
-/** Minimum separation between the two cutoffs (Hz). */
-const FREQ_GAP = 100;
-
-function clampHz(hz) {
-  return Math.max(FREQ_MIN, Math.min(FREQ_MAX, Number(hz) || FREQ_MIN));
-}
-
-function hzToPos(hz) {
-  return Math.log(clampHz(hz) / FREQ_MIN) / FREQ_SPAN;
-}
-
-function posToHz(pos) {
-  const t = Math.max(0, Math.min(1, pos));
-  return clampHz(FREQ_MIN * Math.exp(t * FREQ_SPAN));
-}
-
-function stepToHz(step) {
-  return posToHz(Number(step) / FREQ_STEPS);
-}
-
-function hzToStep(hz) {
-  return Math.round(hzToPos(hz) * FREQ_STEPS);
-}
-
-function formatHz(hz) {
-  const value = clampHz(hz);
-  if (value >= 1000) {
-    const k = value / 1000;
-    return `${k >= 10 ? Math.round(k) : Math.round(k * 10) / 10} kHz`;
-  }
-  return `${Math.round(value)} Hz`;
-}
+import { Library } from "../library.js";
+import { Pack } from "../pack.js";
+import {
+  FREQ_GAP,
+  FREQ_MAX,
+  FREQ_MIN,
+  FREQ_STEPS,
+  clampHz,
+  formatHz,
+  hzToPos,
+  hzToStep,
+  isDefaultFilter,
+  normalizeFilter,
+  posToHz,
+  readFilterMap,
+} from "./filter-map.js";
 
 export const filterApi = {
   filterLowHz: FREQ_MIN,
   filterHighHz: FREQ_MAX,
-  highpass: null,
-  lowpass: null,
+  sliceFilter: {},
+  voiceHighpass: null,
+  voiceLowpass: null,
 
   clampHz,
   hzToPos,
   posToHz,
   formatHz,
+  normalizeFilter,
+  isDefaultFilter,
+  readFilterMap,
 
-  ensureFilters() {
-    const ctx = this.context();
-    if (!this.highpass) {
-      this.highpass = ctx.createBiquadFilter();
-      this.highpass.type = "highpass";
-      this.highpass.Q.value = 0.707;
+  filterFor(start, takeId = Library.selectedId, binding = null) {
+    if (binding && (binding.filterLow != null || binding.filterHigh != null)) {
+      return normalizeFilter(binding.filterLow, binding.filterHigh);
     }
-    if (!this.lowpass) {
-      this.lowpass = ctx.createBiquadFilter();
-      this.lowpass.type = "lowpass";
-      this.lowpass.Q.value = 0.707;
+    const id = takeId == null ? "" : String(takeId);
+    if (id && id === String(Library.selectedId || "")) {
+      const local = this.sliceFilter[start];
+      if (local) {
+        return normalizeFilter(local.low, local.high);
+      }
+      return normalizeFilter(FREQ_MIN, FREQ_MAX);
     }
-    this.applyFilterFreqs();
-    return { highpass: this.highpass, lowpass: this.lowpass };
+    const item = Library.items.find((entry) => String(entry.id) === id);
+    const stored = item?.map?.sliceFilter?.[start];
+    if (stored) {
+      return normalizeFilter(stored.low, stored.high);
+    }
+    return normalizeFilter(FREQ_MIN, FREQ_MAX);
   },
 
-  applyFilterFreqs() {
-    const low = clampHz(this.filterLowHz);
-    const high = clampHz(Math.max(low + FREQ_GAP, this.filterHighHz));
-    this.filterLowHz = low;
-    this.filterHighHz = high;
-    if (this.highpass) {
-      this.highpass.frequency.value = low;
+  filterForSelected() {
+    if (this.selectedChunk === null) {
+      return normalizeFilter(FREQ_MIN, FREQ_MAX);
     }
-    if (this.lowpass) {
-      this.lowpass.frequency.value = high;
+    return this.filterFor(this.selectedChunk);
+  },
+
+  writeSliceFilter(start, low, high) {
+    const filter = normalizeFilter(low, high);
+    if (isDefaultFilter(filter.low, filter.high)) {
+      delete this.sliceFilter[start];
+    } else {
+      this.sliceFilter[start] = filter;
     }
+    const takeId = String(Library.selectedId || "");
+    if (!takeId) {
+      return filter;
+    }
+    Object.values(Pack.keys).forEach((binding) => {
+      if (binding.takeId === takeId && binding.start === start) {
+        if (isDefaultFilter(filter.low, filter.high)) {
+          delete binding.filterLow;
+          delete binding.filterHigh;
+        } else {
+          binding.filterLow = filter.low;
+          binding.filterHigh = filter.high;
+        }
+      }
+    });
+    Object.values(Pack.midi || {}).forEach((binding) => {
+      if (binding.takeId === takeId && binding.start === start) {
+        if (isDefaultFilter(filter.low, filter.high)) {
+          delete binding.filterLow;
+          delete binding.filterHigh;
+        } else {
+          binding.filterLow = filter.low;
+          binding.filterHigh = filter.high;
+        }
+      }
+    });
+    return filter;
+  },
+
+  loadSelectedFilter() {
+    const filter = this.filterForSelected();
+    this.filterLowHz = filter.low;
+    this.filterHighHz = filter.high;
+    this.syncFilterUi();
   },
 
   setFilterLow(hz) {
+    if (this.selectedChunk === null) {
+      return;
+    }
     const next = clampHz(hz);
     this.filterLowHz = Math.min(next, this.filterHighHz - FREQ_GAP);
-    this.applyFilterFreqs();
+    const filter = this.writeSliceFilter(
+      this.selectedChunk,
+      this.filterLowHz,
+      this.filterHighHz
+    );
+    this.filterLowHz = filter.low;
+    this.filterHighHz = filter.high;
+    this.applyVoiceFilter(filter.low, filter.high);
     this.syncFilterUi();
+    this.syncSlices();
+    this.storeMap();
   },
 
   setFilterHigh(hz) {
+    if (this.selectedChunk === null) {
+      return;
+    }
     const next = clampHz(hz);
     this.filterHighHz = Math.max(next, this.filterLowHz + FREQ_GAP);
-    this.applyFilterFreqs();
+    const filter = this.writeSliceFilter(
+      this.selectedChunk,
+      this.filterLowHz,
+      this.filterHighHz
+    );
+    this.filterLowHz = filter.low;
+    this.filterHighHz = filter.high;
+    this.applyVoiceFilter(filter.low, filter.high);
     this.syncFilterUi();
+    this.syncSlices();
+    this.storeMap();
+  },
+
+  resetFilters() {
+    if (this.selectedChunk === null) {
+      this.filterLowHz = FREQ_MIN;
+      this.filterHighHz = FREQ_MAX;
+      this.syncFilterUi();
+      return;
+    }
+    this.filterLowHz = FREQ_MIN;
+    this.filterHighHz = FREQ_MAX;
+    this.writeSliceFilter(this.selectedChunk, FREQ_MIN, FREQ_MAX);
+    this.applyVoiceFilter(FREQ_MIN, FREQ_MAX);
+    this.syncFilterUi();
+    this.syncSlices();
+    this.storeMap();
+  },
+
+  moveFilter(from, to) {
+    if (from === to) {
+      return;
+    }
+    const value = this.sliceFilter[from];
+    delete this.sliceFilter[from];
+    if (value) {
+      this.sliceFilter[to] = value;
+    }
+  },
+
+  pruneFilter(liveStarts) {
+    Object.keys(this.sliceFilter).forEach((key) => {
+      if (!liveStarts.has(Number(key))) {
+        delete this.sliceFilter[key];
+      }
+    });
+  },
+
+  ensureVoiceFilters(low, high) {
+    const ctx = this.context();
+    if (!this.source) {
+      return null;
+    }
+    const filter = normalizeFilter(low, high);
+    if (!this.voiceHighpass) {
+      this.voiceHighpass = ctx.createBiquadFilter();
+      this.voiceHighpass.type = "highpass";
+      this.voiceHighpass.Q.value = 0.707;
+      this.voiceLowpass = ctx.createBiquadFilter();
+      this.voiceLowpass.type = "lowpass";
+      this.voiceLowpass.Q.value = 0.707;
+      this.source.connect(this.voiceHighpass);
+      this.voiceHighpass.connect(this.voiceLowpass);
+    }
+    this.voiceHighpass.frequency.value = filter.low;
+    this.voiceLowpass.frequency.value = filter.high;
+    return this.voiceLowpass;
+  },
+
+  applyVoiceFilter(low, high) {
+    if (
+      !this.playing ||
+      !this.playBinding ||
+      this.playBinding.takeId !== Library.selectedId ||
+      this.playBinding.start !== this.selectedChunk
+    ) {
+      return;
+    }
+    const filter = normalizeFilter(low, high);
+    if (this.voiceHighpass) {
+      this.voiceHighpass.frequency.value = filter.low;
+    }
+    if (this.voiceLowpass) {
+      this.voiceLowpass.frequency.value = filter.high;
+    }
+    this.playBinding.filterLow = filter.low;
+    this.playBinding.filterHigh = filter.high;
   },
 
   syncFilterUi() {
@@ -97,6 +222,14 @@ export const filterApi = {
     const root = document.getElementById("freqSlider");
     if (!lowInput || !highInput) {
       return;
+    }
+    const enabled = Boolean(this.buffer) && this.selectedChunk !== null;
+    lowInput.disabled = !enabled;
+    highInput.disabled = !enabled;
+    root?.classList.toggle("is-disabled", !enabled);
+    if (!enabled) {
+      this.filterLowHz = FREQ_MIN;
+      this.filterHighHz = FREQ_MAX;
     }
     const lowStep = hzToStep(this.filterLowHz);
     const highStep = hzToStep(this.filterHighHz);
@@ -116,8 +249,17 @@ export const filterApi = {
     const highLabel = formatHz(this.filterHighHz);
     lowInput.setAttribute("aria-valuetext", lowLabel);
     highInput.setAttribute("aria-valuetext", highLabel);
-    lowInput.title = `High-pass ${lowLabel}`;
-    highInput.title = `Low-pass ${highLabel}`;
+    lowInput.title = enabled
+      ? `High-pass ${lowLabel}`
+      : "Select a slice to set frequency";
+    highInput.title = enabled
+      ? `Low-pass ${highLabel}`
+      : "Select a slice to set frequency";
+    if (root) {
+      root.title = enabled
+        ? `${lowLabel} – ${highLabel}`
+        : "Select a slice to set frequency";
+    }
     if (tip && root?.dataset.tipWhich === "high") {
       tip.textContent = highLabel;
       tip.style.left = `${(highStep / FREQ_STEPS) * 100}%`;
@@ -128,6 +270,9 @@ export const filterApi = {
   },
 
   showFilterTip(which) {
+    if (this.selectedChunk === null) {
+      return;
+    }
     const root = document.getElementById("freqSlider");
     const tip = document.getElementById("freqTip");
     if (!root || !tip) {
@@ -154,12 +299,5 @@ export const filterApi = {
       root.classList.remove("is-tip");
       root._tipHide = null;
     }, delay);
-  },
-
-  resetFilters() {
-    this.filterLowHz = FREQ_MIN;
-    this.filterHighHz = FREQ_MAX;
-    this.applyFilterFreqs();
-    this.syncFilterUi();
   },
 };

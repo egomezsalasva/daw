@@ -20,6 +20,7 @@ export const Sampler = {
   chunkKeys: {},
   chunkMidi: {},
   sliceReverb: {},
+  sliceFilter: {},
   volumeDb: 0,
   manualTransients: [],
   suppressedTransients: [],
@@ -41,4 +42,6 @@ export const Sampler = {
   reverb: null,
   dryGain: null,
   wetGain: null,
+  voiceHighpass: null,
+  voiceLowpass: null,
 };

@@ -1,6 +1,7 @@
 import { Library } from "../library.js";
 import { Pack } from "../pack.js";
 import { clampReverb } from "./reverb-map.js";
+import { normalizeFilter } from "./filter-map.js";
 
 function buildImpulse(ctx) {
   const seconds = 1.8;
@@ -98,19 +99,24 @@ export const reverbApi = {
   },
   applyVoiceReverb(amount) {
     const ctx = this.context();
-    const value = clampReverb(amount);
-    if (!this.dryGain && this.source) {
+    const value = this.clampReverb(amount);
+    const filter = normalizeFilter(
+      this.playBinding?.filterLow,
+      this.playBinding?.filterHigh
+    );
+    const tap = this.ensureVoiceFilters(filter.low, filter.high) || this.source;
+    if (!this.dryGain && tap) {
       this.dryGain = ctx.createGain();
-      this.source.connect(this.dryGain);
+      tap.connect(this.dryGain);
       this.dryGain.connect(this.bus());
     }
     if (this.dryGain) {
       this.dryGain.gain.value = 1 - value * 0.72;
     }
-    if (value > 0 && this.source) {
+    if (value > 0 && tap) {
       if (!this.wetGain) {
         this.wetGain = ctx.createGain();
-        this.source.connect(this.wetGain);
+        tap.connect(this.wetGain);
         this.wetGain.connect(this.ensureReverb());
       }
       this.wetGain.gain.value = value;
@@ -134,6 +140,22 @@ export const reverbApi = {
         // Already disconnected.
       }
       this.wetGain = null;
+    }
+    if (this.voiceHighpass) {
+      try {
+        this.voiceHighpass.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+      this.voiceHighpass = null;
+    }
+    if (this.voiceLowpass) {
+      try {
+        this.voiceLowpass.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+      this.voiceLowpass = null;
     }
   },
   syncReverbKnob() {

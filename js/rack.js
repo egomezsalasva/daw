@@ -101,7 +101,7 @@ export function bindRack() {
   bindFreqSlider();
   Sampler.syncVolumeKnob();
   Sampler.syncReverbKnob();
-  Sampler.resetFilters();
+  Sampler.syncFilterUi();
 }
 
 function bindSamplerResize() {

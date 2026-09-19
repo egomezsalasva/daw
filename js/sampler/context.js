@@ -10,10 +10,7 @@ export const contextApi = {
     if (!this.output) {
       this.output = ctx.createGain();
       this.output.gain.value = this.volumeLinear();
-      const { highpass, lowpass } = this.ensureFilters();
-      this.output.connect(highpass);
-      highpass.connect(lowpass);
-      lowpass.connect(ctx.destination);
+      this.output.connect(ctx.destination);
     }
     return this.output;
   },

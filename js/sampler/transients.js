@@ -119,6 +119,7 @@ export const transientsApi = {
     }
     this.selectedTransient = current;
     this.moveReverb(from, current);
+    this.moveFilter(from, current);
     this.splitOnTransients();
     if (Library.selectedId) {
       Pack.relocate(Library.selectedId, from, current);
@@ -209,6 +210,7 @@ export const transientsApi = {
       }
     }
     this.syncReverbKnob();
+    this.loadSelectedFilter();
     this.syncChunkButtons();
   },
 };

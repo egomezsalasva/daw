@@ -4,6 +4,11 @@ import { midiNoteName } from "../midi-notes.js";
 import { Pack } from "../pack.js";
 import { samplerDrop, waveformCanvas } from "./dom.js";
 
+function packFilterFields(sampler, start) {
+  const filter = sampler.filterFor(start);
+  return { filterLow: filter.low, filterHigh: filter.high };
+}
+
 export const keysApi = {
   sliceRanges() {
     if (!this.buffer) {
@@ -214,6 +219,7 @@ export const keysApi = {
         semitone,
         pitched,
         reverb: this.reverbFor(range.start),
+        ...packFilterFields(this, range.start),
       });
     } else if (pitched) {
       this.pitchKeys[letter] = { start: range.start, semitone };
@@ -293,6 +299,7 @@ export const keysApi = {
         semitone,
         pitched,
         reverb: this.reverbFor(range.start),
+        ...packFilterFields(this, range.start),
       });
     } else if (pitched) {
       this.pitchMidi[n] = { start: range.start, semitone };
