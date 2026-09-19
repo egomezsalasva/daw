@@ -91,6 +91,10 @@
           </svg>
         </button>
       </div>
+      <div class="song-actions">
+        <button id="songSave" type="button" title="Save song">Save</button>
+        <button id="songLoad" type="button" title="Load song">Load</button>
+      </div>
       <div class="position" id="position" aria-live="polite">
         <span class="position-bars" id="positionBars">1.1</span>
         <span class="position-time" id="positionTime">0:00.0</span>
@@ -504,6 +508,33 @@
         </div>
       </div>
     </section>
+    <dialog id="songSaveModal" class="confirm-modal">
+      <p>Save song</p>
+      <input
+        id="songNameInput"
+        type="text"
+        maxlength="60"
+        placeholder="Song name"
+      />
+      <div class="confirm-actions">
+        <button type="button" id="songSaveCancel">Cancel</button>
+        <button type="button" id="songSaveOk">Save</button>
+      </div>
+    </dialog>
+    <dialog id="songLoadModal" class="confirm-modal">
+      <p>Load song</p>
+      <ul class="pack-list" id="songList"></ul>
+      <div class="confirm-actions">
+        <button type="button" id="songLoadClose">Close</button>
+      </div>
+    </dialog>
+    <dialog id="songDeleteModal" class="confirm-modal">
+      <p id="songDeleteMessage">Remove this song?</p>
+      <div class="confirm-actions">
+        <button type="button" id="songDeleteCancel">Cancel</button>
+        <button type="button" id="songDeleteOk">Remove</button>
+      </div>
+    </dialog>
     <dialog id="packSaveModal" class="confirm-modal">
       <p>Save pack</p>
       <input
