@@ -1055,6 +1055,53 @@ body.is-resizing-track-list {
   white-space: nowrap;
 }
 
+.track-volume {
+  position: relative;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+
+.track-volume .knob-face {
+  width: 18px;
+  height: 18px;
+}
+
+.track-volume .knob-tick {
+  width: 1.5px;
+  height: 5px;
+  margin: 2px auto 0;
+}
+
+.track-volume-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 5px);
+  z-index: 20;
+  padding: 2px 5px;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  background: #1c1c1c;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) translateY(2px);
+  transition:
+    opacity 0.08s ease,
+    transform 0.08s ease;
+}
+
+.track-volume.is-tip .track-volume-tip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 .track-mute,
 .track-remove {
   display: flex;

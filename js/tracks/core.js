@@ -6,6 +6,9 @@ export const Tracks = {
   listWidth: 128,
   heights: { 1: 80, 2: 80 },
   muted: {},
+  /** Volume in dB per track id (0 = unity). */
+  volumeDb: { 1: 0, 2: 0 },
+  trackGains: {},
   clips: { 1: [], 2: [] },
   recording: false,
   /** When true, each key drops a full-sample clip; otherwise bus capture. */

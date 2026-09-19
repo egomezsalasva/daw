@@ -50,6 +50,10 @@ export const recordApi = {
       if (this.muted[id]) {
         return;
       }
+      const gain = ctx.createGain();
+      gain.gain.value = this.volumeGain(id);
+      gain.connect(ctx.destination);
+      this.trackGains[id] = gain;
       const trackClips = this.clips[id] || [];
       trackClips.forEach((clip) => {
         this.scheduleClipPlayback(clip, trackClips, {
@@ -58,9 +62,32 @@ export const recordApi = {
           beatNow,
           loopEnd,
           now,
+          dest: gain,
         });
       });
     });
+  },
+
+  volumeGain(trackId) {
+    if (this.muted[trackId]) {
+      return 0;
+    }
+    const db = Number.isFinite(this.volumeDb[trackId])
+      ? this.volumeDb[trackId]
+      : 0;
+    return Math.pow(10, db / 20);
+  },
+
+  clampVolumeDb(db) {
+    return Math.max(-12, Math.min(12, Number(db) || 0));
+  },
+
+  formatVolumeDb(db) {
+    const value = this.clampVolumeDb(db);
+    if (value === 0) {
+      return "0 dB";
+    }
+    return `${value > 0 ? "+" : ""}${value.toFixed(1)} dB`;
   },
 
   /**
@@ -92,10 +119,15 @@ export const recordApi = {
     return ranges;
   },
 
-  scheduleClipPlayback(clip, trackClips, { ctx, bpm, beatNow, loopEnd, now }) {
+  scheduleClipPlayback(
+    clip,
+    trackClips,
+    { ctx, bpm, beatNow, loopEnd, now, dest }
+  ) {
     const points = this.clipWarpPoints(clip);
     const sr = clip.buffer.sampleRate;
     const audible = this.audibleBeatRanges(clip, trackClips);
+    const output = dest || ctx.destination;
     if (audible.length === 0) {
       return;
     }
@@ -117,7 +149,7 @@ export const recordApi = {
         const source = ctx.createBufferSource();
         source.buffer = clip.buffer;
         source.playbackRate.value = playRate;
-        source.connect(ctx.destination);
+        source.connect(output);
         if (beatNow <= start) {
           source.start(now + ((start - beatNow) * 60) / bpm, srcStart, srcDur);
         } else {
@@ -140,6 +172,14 @@ export const recordApi = {
       source.disconnect();
     });
     this.playSources = [];
+    Object.values(this.trackGains).forEach((gain) => {
+      try {
+        gain.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    });
+    this.trackGains = {};
   },
 
   syncRecordUi() {

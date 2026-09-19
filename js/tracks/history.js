@@ -31,6 +31,7 @@ export const historyApi = {
       buffers,
       nextClip: this.nextClip,
       muted: { ...this.muted },
+      volumeDb: { ...this.volumeDb },
       selected: this.selected
         ? { trackId: this.selected.trackId, clipId: this.selected.clipId }
         : null,
@@ -155,7 +156,21 @@ export const historyApi = {
       this.clearClipDom();
       this.nextClip = snap.nextClip;
       this.muted = { ...snap.muted };
-      this.ids.forEach((id) => this.syncMuteUi?.(id));
+      this.volumeDb = {};
+      this.ids.forEach((id) => {
+        if (Number.isFinite(snap.volumeDb?.[id])) {
+          this.volumeDb[id] = this.clampVolumeDb(snap.volumeDb[id]);
+        } else if (Number.isFinite(snap.volume?.[id])) {
+          // Legacy linear gain (0…1.5) → dB
+          const gain = snap.volume[id];
+          this.volumeDb[id] =
+            gain <= 0 ? -12 : this.clampVolumeDb(20 * Math.log10(gain));
+        } else {
+          this.volumeDb[id] = 0;
+        }
+        this.syncMuteUi?.(id);
+        this.syncVolumeUi?.(id);
+      });
 
       Object.entries(snap.clips).forEach(([trackId, list]) => {
         if (!this.ids.includes(String(trackId))) {
