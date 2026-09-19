@@ -219,12 +219,18 @@ export const playbackApi = {
     this.applyVoiceReverb(amount);
     this.startedAt = ctx.currentTime;
     source.start(0, offset, duration);
-    Tracks.recordHitClip?.({
+    const recorded = Tracks.recordHitClip?.({
       buffer,
       offset,
       duration,
       rate,
+      filterLow: freqs.low,
+      filterHigh: freqs.high,
+      reverb: amount,
     });
+    if (recorded && typeof recorded.catch === "function") {
+      recorded.catch(() => {});
+    }
     this.syncTransport();
     this.syncPitchKeys();
     this.syncLetterKeys();

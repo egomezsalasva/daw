@@ -397,8 +397,17 @@ export const recordApi = {
 
   /**
    * Key mode: each key places a clip of the played slice at the playhead.
+   * Filter/reverb are bounced into the clip so it matches the audition.
    */
-  recordHitClip({ buffer, offset = 0, duration, rate = 1 } = {}) {
+  async recordHitClip({
+    buffer,
+    offset = 0,
+    duration,
+    rate = 1,
+    filterLow,
+    filterHigh,
+    reverb = 0,
+  } = {}) {
     if (
       !this.recording ||
       this.pendingCapture ||
@@ -421,10 +430,37 @@ export const recordApi = {
     if (clipDuration < 0.05) {
       return;
     }
+    const playRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
+    const needsProcess =
+      !Sampler.isDefaultFilter(filterLow, filterHigh) ||
+      Sampler.clampReverb(reverb) > 0;
+
+    if (needsProcess) {
+      const rendered = await Sampler.renderProcessedSlice({
+        buffer,
+        offset: clipOffset,
+        duration: clipDuration,
+        rate: playRate,
+        filterLow,
+        filterHigh,
+        reverb,
+      });
+      if (!rendered || rendered.duration < 0.05) {
+        return;
+      }
+      this.addClip(this.activeId, rendered, startBeat, {
+        offset: 0,
+        duration: rendered.duration,
+        rate: 1,
+        z: this.nextClipZ(this.activeId),
+      });
+      return;
+    }
+
     this.addClip(this.activeId, buffer, startBeat, {
       offset: clipOffset,
       duration: clipDuration,
-      rate: Number.isFinite(rate) && rate > 0 ? rate : 1,
+      rate: playRate,
       z: this.nextClipZ(this.activeId),
     });
   },

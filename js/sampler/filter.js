@@ -14,6 +14,21 @@ import {
   posToHz,
   readFilterMap,
 } from "./filter-map.js";
+import { clampReverb } from "./reverb-map.js";
+
+function buildOfflineImpulse(ctx) {
+  const seconds = 1.8;
+  const decay = 2.8;
+  const length = Math.floor(ctx.sampleRate * seconds);
+  const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+  for (let channel = 0; channel < 2; channel += 1) {
+    const data = impulse.getChannelData(channel);
+    for (let i = 0; i < length; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** decay;
+    }
+  }
+  return impulse;
+}
 
 export const filterApi = {
   filterLowHz: FREQ_MIN,
@@ -299,5 +314,95 @@ export const filterApi = {
       root.classList.remove("is-tip");
       root._tipHide = null;
     }, delay);
+  },
+
+  /**
+   * Bounce a slice through the same filter/reverb/rate chain used for audition,
+   * so key-record clips match what was heard.
+   */
+  async renderProcessedSlice({
+    buffer,
+    offset = 0,
+    duration,
+    rate = 1,
+    filterLow,
+    filterHigh,
+    reverb = 0,
+  } = {}) {
+    if (!buffer) {
+      return null;
+    }
+    const playRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
+    const clipOffset = Math.max(0, Math.min(offset, buffer.duration));
+    const srcDuration = Math.max(
+      0.05,
+      Number.isFinite(duration)
+        ? Math.min(duration, buffer.duration - clipOffset)
+        : buffer.duration - clipOffset
+    );
+    const filter = normalizeFilter(filterLow, filterHigh);
+    const amount = clampReverb(reverb);
+    const outDuration = srcDuration / playRate;
+    const tail = amount > 0 ? Math.min(1.2, 0.35 + amount * 0.9) : 0;
+    const sampleRate = buffer.sampleRate;
+    const length = Math.max(1, Math.ceil((outDuration + tail) * sampleRate));
+    const offline = new OfflineAudioContext(
+      buffer.numberOfChannels || 1,
+      length,
+      sampleRate
+    );
+    const source = offline.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = playRate;
+
+    const highpass = offline.createBiquadFilter();
+    highpass.type = "highpass";
+    highpass.Q.value = 0.707;
+    highpass.frequency.value = filter.low;
+    const lowpass = offline.createBiquadFilter();
+    lowpass.type = "lowpass";
+    lowpass.Q.value = 0.707;
+    lowpass.frequency.value = filter.high;
+
+    source.connect(highpass);
+    highpass.connect(lowpass);
+
+    const dry = offline.createGain();
+    dry.gain.value = 1 - amount * 0.72;
+    lowpass.connect(dry);
+    dry.connect(offline.destination);
+
+    if (amount > 0) {
+      const wet = offline.createGain();
+      wet.gain.value = amount;
+      const conv = offline.createConvolver();
+      conv.buffer = buildOfflineImpulse(offline);
+      lowpass.connect(wet);
+      wet.connect(conv);
+      conv.connect(offline.destination);
+    }
+
+    source.start(0, clipOffset, srcDuration);
+    const rendered = await offline.startRendering();
+    const keep = Math.min(
+      rendered.length,
+      Math.ceil(
+        (outDuration + (amount > 0 ? Math.min(tail, 0.6) : 0)) * sampleRate
+      )
+    );
+    if (keep >= rendered.length) {
+      return rendered;
+    }
+    const trimmed = this.context().createBuffer(
+      rendered.numberOfChannels,
+      keep,
+      rendered.sampleRate
+    );
+    for (let ch = 0; ch < rendered.numberOfChannels; ch += 1) {
+      trimmed
+        .getChannelData(ch)
+        .set(rendered.getChannelData(ch).subarray(0, keep));
+    }
+    return trimmed;
   },
 };
