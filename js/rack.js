@@ -2,10 +2,16 @@ import { Nts } from "./nts.js";
 import { Sampler } from "./sampler/core.js";
 import { Tracks } from "./tracks/core.js";
 
+const RACK_MIN_HEIGHT = 120;
+const RACK_DEFAULT_HEIGHT = 160;
+/** Leave room for transport + a usable timeline strip. */
+const WORKSPACE_MIN = 160;
+
 export const Rack = {
   tab: "nts",
   /** Space auditions the sampler when true; otherwise transport play/pause. */
   spaceAuditions: false,
+  height: RACK_DEFAULT_HEIGHT,
 
   setTab(tab) {
     this.tab = tab;
@@ -26,6 +32,32 @@ export const Rack = {
       .getElementById("audioBrowser")
       ?.toggleAttribute("hidden", !audioFocus);
   },
+
+  maxHeight() {
+    const shell = document.querySelector(".sampler-shell");
+    const rack = document.querySelector(".sampler-rack");
+    if (!shell || !rack) {
+      return window.innerHeight - WORKSPACE_MIN;
+    }
+    const shellExtra = shell.getBoundingClientRect().height - rack.offsetHeight;
+    return Math.max(
+      RACK_MIN_HEIGHT,
+      window.innerHeight - WORKSPACE_MIN - shellExtra
+    );
+  },
+
+  applyHeight() {
+    const rack = document.querySelector(".sampler-rack");
+    if (!rack) {
+      return;
+    }
+    const height = Math.max(
+      RACK_MIN_HEIGHT,
+      Math.min(this.maxHeight(), this.height)
+    );
+    this.height = height;
+    rack.style.height = `${height}px`;
+  },
 };
 
 export function bindRack() {
@@ -41,6 +73,7 @@ export function bindRack() {
   });
   document.getElementById("pitchToggle").addEventListener("click", () => {
     Sampler.togglePitchKeys();
+    Rack.applyHeight();
   });
   document
     .getElementById("sliceSensitivity")
@@ -57,10 +90,59 @@ export function bindRack() {
     },
     { passive: false }
   );
+  bindSamplerResize();
   bindReverbKnob();
   bindVolumeKnob();
   Sampler.syncVolumeKnob();
   Sampler.syncReverbKnob();
+}
+
+function bindSamplerResize() {
+  const handle = document.querySelector(".sampler-resize");
+  if (!handle) {
+    return;
+  }
+  Rack.applyHeight();
+  let drag = null;
+
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("is-active");
+    document.body.classList.add("is-resizing-sampler");
+    drag = { y: event.clientY, height: Rack.height };
+  });
+
+  handle.addEventListener("pointermove", (event) => {
+    if (!drag) {
+      return;
+    }
+    Rack.height = drag.height - (event.clientY - drag.y);
+    Rack.applyHeight();
+  });
+
+  const endDrag = (event) => {
+    if (!drag) {
+      return;
+    }
+    if (handle.hasPointerCapture(event.pointerId)) {
+      handle.releasePointerCapture(event.pointerId);
+    }
+    handle.classList.remove("is-active");
+    document.body.classList.remove("is-resizing-sampler");
+    drag = null;
+  };
+
+  handle.addEventListener("pointerup", endDrag);
+  handle.addEventListener("pointercancel", endDrag);
+
+  window.addEventListener("resize", () => {
+    Rack.applyHeight();
+  });
 }
 
 function bindVolumeKnob() {

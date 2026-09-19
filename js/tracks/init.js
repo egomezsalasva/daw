@@ -2,10 +2,14 @@ import { pinchDistance } from "../util.js";
 import { timelineEl, zoomTimeline } from "../timeline.js";
 import { trackUi } from "./ui.js";
 
+const LIST_MIN_WIDTH = 96;
+const LIST_MAX_WIDTH = 320;
+
 export const initApi = {
   init() {
     this.ids.forEach((id) => this.bind(id));
     this.applyHeights();
+    this.bindListResize();
     document.getElementById("addTrack").addEventListener("click", () => {
       this.add();
     });
@@ -69,5 +73,63 @@ export const initApi = {
     timelineEl.addEventListener("touchcancel", () => {
       trackUi.pinch = null;
     });
+  },
+
+  applyListWidth() {
+    const list = document.querySelector(".track-list");
+    if (!list) {
+      return;
+    }
+    const width = Math.max(
+      LIST_MIN_WIDTH,
+      Math.min(LIST_MAX_WIDTH, this.listWidth)
+    );
+    this.listWidth = width;
+    list.style.width = `${width}px`;
+  },
+
+  bindListResize() {
+    const handle = document.querySelector(".track-list-resize");
+    const list = document.querySelector(".track-list");
+    if (!handle || !list) {
+      return;
+    }
+    this.applyListWidth();
+    let drag = null;
+
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      handle.setPointerCapture(event.pointerId);
+      handle.classList.add("is-active");
+      document.body.classList.add("is-resizing-track-list");
+      drag = { x: event.clientX, width: this.listWidth };
+    });
+
+    handle.addEventListener("pointermove", (event) => {
+      if (!drag) {
+        return;
+      }
+      this.listWidth = drag.width + (event.clientX - drag.x);
+      this.applyListWidth();
+    });
+
+    const endDrag = (event) => {
+      if (!drag) {
+        return;
+      }
+      if (handle.hasPointerCapture(event.pointerId)) {
+        handle.releasePointerCapture(event.pointerId);
+      }
+      handle.classList.remove("is-active");
+      document.body.classList.remove("is-resizing-track-list");
+      drag = null;
+    };
+
+    handle.addEventListener("pointerup", endDrag);
+    handle.addEventListener("pointercancel", endDrag);
   },
 };

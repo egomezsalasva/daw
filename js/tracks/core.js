@@ -3,6 +3,7 @@ export const Tracks = {
   nextId: 3,
   nextClip: 1,
   activeId: "1",
+  listWidth: 128,
   heights: { 1: 80, 2: 80 },
   muted: {},
   clips: { 1: [], 2: [] },
