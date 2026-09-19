@@ -133,35 +133,7 @@ export const drawApi = {
         waveformCtx.fillStyle = "rgba(74, 122, 74, 0.4)";
         waveformCtx.fillRect(x, 0, chunkWidth, height);
       }
-      const key = this.chunkKeys[origin] || this.chunkKeys[range.start];
-      const pitches = this.pitchBindingsFor(origin);
-      let textY = 4 * dpr;
-      const textX = x + 4 * dpr;
-      const line = 13 * dpr;
-      waveformCtx.font = `500 ${Math.round(11 * dpr)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-      const playing = playingHere && this.playBinding.start === origin;
-      if (key) {
-        this.drawKeyLabel(
-          key.toUpperCase(),
-          textX,
-          textY,
-          playing && !this.playBinding.pitched
-        );
-        textY += line;
-      }
-      pitches.forEach((binding) => {
-        const interval =
-          binding.semitone > 0 ? `+${binding.semitone}` : `${binding.semitone}`;
-        this.drawKeyLabel(
-          `${binding.letter.toUpperCase()} (${interval})`,
-          textX,
-          textY,
-          playing &&
-            this.playBinding.pitched &&
-            this.playBinding.semitone === binding.semitone
-        );
-        textY += line;
-      });
+      // Key / MIDI / chromatic labels + clear live in HTML badges over the slice.
     }
   },
   drawKeyLabel(text, x, y, active) {

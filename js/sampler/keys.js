@@ -310,10 +310,127 @@ export const keysApi = {
     this.storeMap();
   },
   clearChunkKey(start) {
-    if (Library.selectedId) {
-      Pack.remove(Library.selectedId, start, 0, false);
+    this.clearSliceBinding(start, { letter: true, midi: true });
+  },
+  clearSliceLetter(start) {
+    this.clearSliceBinding(start, { letter: true });
+  },
+  clearSliceMidi(start) {
+    this.clearSliceBinding(start, { midi: true });
+  },
+  clearSlicePitchLetter(start, semitone) {
+    this.clearSliceBinding(start, { pitchedLetter: true, semitone });
+  },
+  clearSlicePitchMidi(start, semitone) {
+    this.clearSliceBinding(start, { pitchedMidi: true, semitone });
+  },
+  clearSliceBinding(
+    start,
+    {
+      letter = false,
+      midi = false,
+      pitchedLetter = false,
+      pitchedMidi = false,
+      semitone = 0,
+    } = {}
+  ) {
+    const sample = Number(start);
+    const takeId = Library.selectedId;
+    const tone = Number(semitone) || 0;
+
+    if (letter) {
+      if (takeId) {
+        const key = Pack.letterFor(takeId, sample, 0, false);
+        if (key) {
+          delete Pack.keys[key];
+        }
+      }
+      delete this.chunkKeys[sample];
+      delete this.chunkKeys[String(sample)];
+    }
+
+    if (midi) {
+      if (takeId) {
+        const note = Pack.midiFor(takeId, sample, 0, false);
+        if (note != null) {
+          delete Pack.midi[String(note)];
+        }
+      }
+      delete this.chunkMidi[sample];
+      delete this.chunkMidi[String(sample)];
+    }
+
+    if (pitchedLetter) {
+      if (takeId) {
+        const key = Pack.letterFor(takeId, sample, tone, true);
+        if (key) {
+          delete Pack.keys[key];
+        }
+      }
+      Object.keys(this.pitchKeys).forEach((key) => {
+        const binding = this.pitchKeys[key];
+        if (binding.start === sample && (binding.semitone || 0) === tone) {
+          delete this.pitchKeys[key];
+        }
+      });
+    }
+
+    if (pitchedMidi) {
+      if (takeId) {
+        const note = Pack.midiFor(takeId, sample, tone, true);
+        if (note != null) {
+          delete Pack.midi[String(note)];
+        }
+      }
+      Object.keys(this.pitchMidi).forEach((note) => {
+        const binding = this.pitchMidi[note];
+        if (binding.start === sample && (binding.semitone || 0) === tone) {
+          delete this.pitchMidi[note];
+        }
+      });
+    }
+
+    if (takeId) {
+      this.pullFromPack();
+    } else {
+      this.syncSlices();
+      this.syncPitchKeys();
+      this.syncLetterKeys();
+      this.syncMidiKeys();
+      this.draw();
     }
     this.storeMap();
+  },
+  pitchMidiBindingsFor(start) {
+    return Object.keys(this.pitchMidi)
+      .map((note) => ({
+        note: Number(note),
+        start: this.pitchMidi[note].start,
+        semitone: this.pitchMidi[note].semitone,
+      }))
+      .filter((binding) => binding.start === start)
+      .sort((left, right) => left.semitone - right.semitone);
+  },
+  makeChunkBadge(label, left, top, onClear) {
+    const badge = document.createElement("button");
+    badge.type = "button";
+    badge.className = "chunk-key-badge";
+    badge.setAttribute("aria-label", `Clear ${label}`);
+    badge.title = `Clear ${label}`;
+    badge.style.left = `${left}px`;
+    badge.style.top = `${top}px`;
+    const text = document.createElement("span");
+    text.className = "chunk-key-label";
+    text.textContent = label;
+    const clear = document.createElement("span");
+    clear.className = "chunk-key-clear";
+    clear.textContent = "×";
+    badge.append(text, clear);
+    badge.addEventListener("click", (event) => {
+      event.stopPropagation();
+      onClear();
+    });
+    return badge;
   },
   syncChunkButtons() {
     const layer = document.getElementById("chunkButtons");
@@ -330,44 +447,76 @@ export const keysApi = {
     }
     const view = this.viewRange();
     const span = Math.max(1, view.end - view.start);
+    const row = 18;
+
     this.sliceRanges().forEach((range) => {
+      if (range.end <= view.start || range.start >= view.end) {
+        return;
+      }
+      const origin =
+        this.dragTransient && range.start === this.dragTransient.current
+          ? this.dragTransient.from
+          : range.start;
       const letter =
-        this.dragTransient && range.start === this.dragTransient.current
-          ? this.chunkKeys[this.dragTransient.from] ||
-            this.chunkKeys[range.start]
-          : this.chunkKeys[range.start];
+        this.chunkKeys[origin] || this.chunkKeys[range.start] || null;
       const midi =
-        this.dragTransient && range.start === this.dragTransient.current
-          ? (this.chunkMidi[this.dragTransient.from] ??
-            this.chunkMidi[range.start])
-          : this.chunkMidi[range.start];
+        this.chunkMidi[origin] ?? this.chunkMidi[range.start] ?? null;
+      const pitches = this.pitchBindingsFor(origin);
+      const pitchMidis = this.pitchMidiBindingsFor(origin);
       if (
-        (!letter && midi == null) ||
-        range.end <= view.start ||
-        range.start >= view.end
+        !letter &&
+        midi == null &&
+        pitches.length === 0 &&
+        pitchMidis.length === 0
       ) {
         return;
       }
-      const left = ((range.start - view.start) / span) * width;
-      const chunkWidth = ((range.end - range.start) / span) * width;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "chunk-clear";
-      const label = [
-        letter?.toUpperCase(),
-        midi != null ? midiNoteName(midi) : "",
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      button.setAttribute("aria-label", `Clear ${label}`);
-      button.textContent = "×";
-      button.style.left = `${Math.max(left + 2, left + chunkWidth - 16)}px`;
-      button.style.top = "2px";
-      button.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.clearChunkKey(range.start);
+
+      const left = ((range.start - view.start) / span) * width + 4;
+      let top = 2;
+
+      if (letter) {
+        layer.append(
+          this.makeChunkBadge(letter.toUpperCase(), left, top, () =>
+            this.clearSliceLetter(range.start)
+          )
+        );
+        top += row;
+      }
+      if (midi != null) {
+        layer.append(
+          this.makeChunkBadge(midiNoteName(midi), left, top, () =>
+            this.clearSliceMidi(range.start)
+          )
+        );
+        top += row;
+      }
+      pitches.forEach((binding) => {
+        const interval =
+          binding.semitone > 0 ? `+${binding.semitone}` : `${binding.semitone}`;
+        layer.append(
+          this.makeChunkBadge(
+            `${binding.letter.toUpperCase()} (${interval})`,
+            left,
+            top,
+            () => this.clearSlicePitchLetter(range.start, binding.semitone)
+          )
+        );
+        top += row;
       });
-      layer.append(button);
+      pitchMidis.forEach((binding) => {
+        const interval =
+          binding.semitone > 0 ? `+${binding.semitone}` : `${binding.semitone}`;
+        layer.append(
+          this.makeChunkBadge(
+            `${midiNoteName(binding.note)} (${interval})`,
+            left,
+            top,
+            () => this.clearSlicePitchMidi(range.start, binding.semitone)
+          )
+        );
+        top += row;
+      });
     });
   },
   selectPitch(semitone) {
