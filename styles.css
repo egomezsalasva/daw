@@ -121,10 +121,19 @@ body {
 }
 
 .position {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
   font-variant-numeric: tabular-nums;
   font-size: 20px;
   letter-spacing: 0.04em;
   color: #c8c8c8;
+}
+
+.position-time {
+  font-size: 16px;
+  letter-spacing: 0.02em;
+  color: #8a8a8a;
 }
 
 .workspace {

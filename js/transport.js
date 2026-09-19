@@ -11,6 +11,8 @@ const loopButton = document.getElementById("loopToggle");
 const loopRegion = document.getElementById("loopRegion");
 const metronomeButton = document.getElementById("metronome");
 const positionEl = document.getElementById("position");
+const positionBarsEl = document.getElementById("positionBars");
+const positionTimeEl = document.getElementById("positionTime");
 
 export const Transport = {
   state: "stopped",
@@ -295,11 +297,25 @@ export const Transport = {
     return `${bar}.${beat}`;
   },
 
+  formatTime() {
+    const seconds = Math.max(0, (this.position * 60) / this.bpm);
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds - mins * 60;
+    const whole = Math.floor(secs);
+    const tenths = Math.floor((secs - whole) * 10);
+    return `${mins}:${String(whole).padStart(2, "0")}.${tenths}`;
+  },
+
   syncUi() {
     playButton.disabled = this.state === "playing";
     pauseButton.disabled = this.state !== "playing";
     stopButton.disabled = this.state === "stopped" && this.position === 0;
-    positionEl.textContent = this.formatPosition();
+    if (positionBarsEl && positionTimeEl) {
+      positionBarsEl.textContent = this.formatPosition();
+      positionTimeEl.textContent = this.formatTime();
+    } else if (positionEl) {
+      positionEl.textContent = `${this.formatPosition()}  ${this.formatTime()}`;
+    }
     syncPlayhead();
   },
 };
