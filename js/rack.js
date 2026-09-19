@@ -98,8 +98,10 @@ export function bindRack() {
   bindSamplerResize();
   bindReverbKnob();
   bindVolumeKnob();
+  bindFreqSlider();
   Sampler.syncVolumeKnob();
   Sampler.syncReverbKnob();
+  Sampler.resetFilters();
 }
 
 function bindSamplerResize() {
@@ -150,6 +152,30 @@ function bindSamplerResize() {
   });
 }
 
+function showKnobTip(knob) {
+  if (!knob) {
+    return;
+  }
+  if (knob._tipHide) {
+    clearTimeout(knob._tipHide);
+    knob._tipHide = null;
+  }
+  knob.classList.add("is-tip");
+}
+
+function hideKnobTip(knob, delay = 600) {
+  if (!knob) {
+    return;
+  }
+  if (knob._tipHide) {
+    clearTimeout(knob._tipHide);
+  }
+  knob._tipHide = setTimeout(() => {
+    knob.classList.remove("is-tip");
+    knob._tipHide = null;
+  }, delay);
+}
+
 function bindVolumeKnob() {
   const knob = document.getElementById("sampleVolume");
   if (!knob) {
@@ -163,36 +189,58 @@ function bindVolumeKnob() {
     event.preventDefault();
     knob.setPointerCapture(event.pointerId);
     drag = { y: event.clientY, value: Sampler.volumeDb };
+    Sampler.syncVolumeKnob();
+    showKnobTip(knob);
   });
   knob.addEventListener("pointermove", (event) => {
     if (!drag) {
       return;
     }
     Sampler.setVolumeDb(drag.value - (event.clientY - drag.y) / 6);
+    showKnobTip(knob);
   });
   const endDrag = () => {
+    if (!drag) {
+      return;
+    }
     drag = null;
+    hideKnobTip(knob);
   };
   knob.addEventListener("pointerup", endDrag);
   knob.addEventListener("pointercancel", endDrag);
+  knob.addEventListener("click", () => {
+    Sampler.syncVolumeKnob();
+    showKnobTip(knob);
+    hideKnobTip(knob);
+  });
   knob.addEventListener("keydown", (event) => {
     const step = event.shiftKey ? 1 : 0.5;
     if (event.key === "ArrowRight" || event.key === "ArrowUp") {
       event.preventDefault();
       Sampler.setVolumeDb(Sampler.volumeDb + step);
+      showKnobTip(knob);
+      hideKnobTip(knob);
     } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
       event.preventDefault();
       Sampler.setVolumeDb(Sampler.volumeDb - step);
+      showKnobTip(knob);
+      hideKnobTip(knob);
     } else if (event.key === "Home") {
       event.preventDefault();
       Sampler.setVolumeDb(0);
+      showKnobTip(knob);
+      hideKnobTip(knob);
     } else if (event.key === "End") {
       event.preventDefault();
       Sampler.setVolumeDb(12);
+      showKnobTip(knob);
+      hideKnobTip(knob);
     }
   });
   knob.addEventListener("dblclick", () => {
     Sampler.setVolumeDb(0);
+    showKnobTip(knob);
+    hideKnobTip(knob);
   });
 }
 
@@ -209,18 +257,33 @@ function bindReverbKnob() {
     event.preventDefault();
     knob.setPointerCapture(event.pointerId);
     drag = { y: event.clientY, value: Sampler.reverbForSelected() };
+    Sampler.syncReverbKnob();
+    showKnobTip(knob);
   });
   knob.addEventListener("pointermove", (event) => {
     if (!drag) {
       return;
     }
     Sampler.setSelectedReverb(drag.value - (event.clientY - drag.y) / 120);
+    showKnobTip(knob);
   });
   const endDrag = () => {
+    if (!drag) {
+      return;
+    }
     drag = null;
+    hideKnobTip(knob);
   };
   knob.addEventListener("pointerup", endDrag);
   knob.addEventListener("pointercancel", endDrag);
+  knob.addEventListener("click", () => {
+    if (knob.disabled) {
+      return;
+    }
+    Sampler.syncReverbKnob();
+    showKnobTip(knob);
+    hideKnobTip(knob);
+  });
   knob.addEventListener("keydown", (event) => {
     if (knob.disabled) {
       return;
@@ -229,15 +292,84 @@ function bindReverbKnob() {
     if (event.key === "ArrowUp" || event.key === "ArrowRight") {
       event.preventDefault();
       Sampler.setSelectedReverb(Sampler.reverbForSelected() + step);
+      showKnobTip(knob);
+      hideKnobTip(knob);
     } else if (event.key === "ArrowDown" || event.key === "ArrowLeft") {
       event.preventDefault();
       Sampler.setSelectedReverb(Sampler.reverbForSelected() - step);
+      showKnobTip(knob);
+      hideKnobTip(knob);
     } else if (event.key === "Home") {
       event.preventDefault();
       Sampler.setSelectedReverb(0);
+      showKnobTip(knob);
+      hideKnobTip(knob);
     } else if (event.key === "End") {
       event.preventDefault();
       Sampler.setSelectedReverb(1);
+      showKnobTip(knob);
+      hideKnobTip(knob);
     }
+  });
+}
+
+function bindFreqSlider() {
+  const root = document.getElementById("freqSlider");
+  const lowInput = document.getElementById("freqLow");
+  const highInput = document.getElementById("freqHigh");
+  if (!root || !lowInput || !highInput) {
+    return;
+  }
+
+  const onLowInput = () => {
+    Sampler.setFilterLow(Sampler.posToHz(Number(lowInput.value) / 1000));
+    Sampler.showFilterTip("low");
+  };
+  const onHighInput = () => {
+    Sampler.setFilterHigh(Sampler.posToHz(Number(highInput.value) / 1000));
+    Sampler.showFilterTip("high");
+  };
+
+  lowInput.addEventListener("input", onLowInput);
+  highInput.addEventListener("input", onHighInput);
+  lowInput.addEventListener("pointerdown", () => {
+    lowInput.classList.add("is-active");
+    highInput.classList.remove("is-active");
+    Sampler.showFilterTip("low");
+  });
+  highInput.addEventListener("pointerdown", () => {
+    highInput.classList.add("is-active");
+    lowInput.classList.remove("is-active");
+    Sampler.showFilterTip("high");
+  });
+  const endTip = (which) => () => {
+    lowInput.classList.remove("is-active");
+    highInput.classList.remove("is-active");
+    Sampler.hideFilterTip(which);
+  };
+  lowInput.addEventListener("pointerup", endTip("low"));
+  highInput.addEventListener("pointerup", endTip("high"));
+  lowInput.addEventListener("change", endTip("low"));
+  highInput.addEventListener("change", endTip("high"));
+
+  lowInput.addEventListener("dblclick", (event) => {
+    event.preventDefault();
+    Sampler.setFilterLow(20);
+    Sampler.showFilterTip("low");
+    Sampler.hideFilterTip("low");
+  });
+  highInput.addEventListener("dblclick", (event) => {
+    event.preventDefault();
+    Sampler.setFilterHigh(20000);
+    Sampler.showFilterTip("high");
+    Sampler.hideFilterTip("high");
+  });
+
+  root.addEventListener("dblclick", (event) => {
+    if (event.target.closest(".freq-range")) {
+      return;
+    }
+    event.preventDefault();
+    Sampler.resetFilters();
   });
 }

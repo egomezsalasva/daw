@@ -415,6 +415,42 @@
                   />
                 </label>
               </div>
+              <div class="fx-block fx-filter-block">
+                <span class="fx-label">Freq</span>
+                <div
+                  class="slice-slider freq-slider"
+                  id="freqSlider"
+                  role="group"
+                  aria-label="Frequency cutoffs"
+                >
+                  <div class="freq-track" aria-hidden="true">
+                    <div class="freq-fill" id="freqFill"></div>
+                  </div>
+                  <input
+                    type="range"
+                    class="freq-range is-high"
+                    id="freqHigh"
+                    min="0"
+                    max="1000"
+                    step="1"
+                    value="1000"
+                    aria-label="Low-pass cutoff"
+                  />
+                  <input
+                    type="range"
+                    class="freq-range is-low"
+                    id="freqLow"
+                    min="0"
+                    max="1000"
+                    step="1"
+                    value="0"
+                    aria-label="High-pass cutoff"
+                  />
+                  <span class="freq-tip" id="freqTip" aria-hidden="true"
+                    >20 Hz</span
+                  >
+                </div>
+              </div>
               <div class="fx-knobs">
                 <div class="fx-block fx-knob-block">
                   <span class="fx-label">Vol</span>
@@ -432,8 +468,8 @@
                     <span class="knob-face" aria-hidden="true">
                       <span class="knob-tick"></span>
                     </span>
+                    <span class="knob-tip" aria-hidden="true">0 dB</span>
                   </button>
-                  <span class="fx-value" id="sampleVolumeValue">0 dB</span>
                 </div>
                 <div class="fx-block fx-knob-block">
                   <span class="fx-label">Rev</span>
@@ -452,8 +488,8 @@
                     <span class="knob-face" aria-hidden="true">
                       <span class="knob-tick"></span>
                     </span>
+                    <span class="knob-tip" aria-hidden="true">0%</span>
                   </button>
-                  <span class="fx-value" id="sliceReverbValue">0%</span>
                 </div>
               </div>
             </aside>

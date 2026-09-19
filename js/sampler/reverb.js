@@ -138,7 +138,6 @@ export const reverbApi = {
   },
   syncReverbKnob() {
     const knob = document.getElementById("sliceReverb");
-    const valueEl = document.getElementById("sliceReverbValue");
     if (!knob) {
       return;
     }
@@ -147,14 +146,13 @@ export const reverbApi = {
     knob.disabled = !enabled;
     knob.style.setProperty("--knob", String(value));
     const percent = Math.round(value * 100);
+    const label = `${percent}%`;
     knob.setAttribute("aria-valuenow", String(percent));
     knob.setAttribute("aria-valuetext", `${percent} percent`);
-    knob.title = enabled
-      ? `Reverb ${percent}%`
-      : "Select a slice to add reverb";
-    if (valueEl) {
-      valueEl.textContent = `${percent}%`;
-      valueEl.classList.toggle("is-disabled", !enabled);
+    knob.title = enabled ? `Reverb ${label}` : "Select a slice to add reverb";
+    const tip = knob.querySelector(".knob-tip");
+    if (tip) {
+      tip.textContent = label;
     }
   },
 };

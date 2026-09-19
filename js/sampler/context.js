@@ -10,7 +10,10 @@ export const contextApi = {
     if (!this.output) {
       this.output = ctx.createGain();
       this.output.gain.value = this.volumeLinear();
-      this.output.connect(ctx.destination);
+      const { highpass, lowpass } = this.ensureFilters();
+      this.output.connect(highpass);
+      highpass.connect(lowpass);
+      lowpass.connect(ctx.destination);
     }
     return this.output;
   },
@@ -31,7 +34,6 @@ export const contextApi = {
   },
   syncVolumeKnob() {
     const knob = document.getElementById("sampleVolume");
-    const valueEl = document.getElementById("sampleVolumeValue");
     if (!knob) {
       return;
     }
@@ -43,8 +45,9 @@ export const contextApi = {
     const label = db === 0 ? "0 dB" : `${db > 0 ? "+" : ""}${db.toFixed(1)} dB`;
     knob.setAttribute("aria-valuetext", label);
     knob.title = `Volume ${label}`;
-    if (valueEl) {
-      valueEl.textContent = label;
+    const tip = knob.querySelector(".knob-tip");
+    if (tip) {
+      tip.textContent = label;
     }
   },
 };

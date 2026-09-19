@@ -1,6 +1,7 @@
 import { Sampler } from "./core.js";
 import { contextApi } from "./context.js";
 import { drawApi } from "./draw.js";
+import { filterApi } from "./filter.js";
 import { keysApi } from "./keys.js";
 import { loadApi } from "./load.js";
 import { mapApi } from "./map.js";
@@ -12,6 +13,7 @@ import { viewApi } from "./view.js";
 Object.assign(
   Sampler,
   contextApi,
+  filterApi,
   loadApi,
   mapApi,
   viewApi,

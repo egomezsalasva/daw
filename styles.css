@@ -209,6 +209,7 @@ body {
 }
 
 .knob {
+  position: relative;
   width: 28px;
   height: 28px;
   padding: 0;
@@ -243,7 +244,37 @@ body {
   background: #c45a4c;
 }
 
-.slice-slider input {
+.knob-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 5px);
+  z-index: 20;
+  padding: 2px 5px;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  background: #1c1c1c;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) translateY(2px);
+  transition:
+    opacity 0.08s ease,
+    transform 0.08s ease;
+}
+
+.knob.is-tip .knob-tip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.slice-slider input,
+.freq-range {
   width: 100%;
   margin: 0;
   accent-color: #c45a4c;
@@ -253,6 +284,137 @@ body {
 .slice-slider input:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.fx-filter-block {
+  width: 100%;
+  align-items: stretch;
+  align-self: stretch;
+}
+
+.freq-slider {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.freq-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  z-index: 0;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 8px;
+  background: #3a3a3a;
+  pointer-events: none;
+}
+
+.freq-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  border-radius: 8px;
+  background: #c45a4c;
+}
+
+.freq-range {
+  display: block;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  accent-color: #c45a4c;
+}
+
+.freq-range::-webkit-slider-runnable-track {
+  height: 8px;
+  background: transparent;
+}
+
+.freq-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -3.5px;
+  border: none;
+  border-radius: 50%;
+  background: #c45a4c;
+  cursor: pointer;
+}
+
+.freq-range::-moz-range-track {
+  height: 8px;
+  background: transparent;
+  border: none;
+}
+
+.freq-range::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border: none;
+  border-radius: 50%;
+  background: #c45a4c;
+  cursor: pointer;
+}
+
+.freq-range.is-high {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.freq-range.is-active {
+  z-index: 3;
+}
+
+.freq-range.is-high::-webkit-slider-thumb {
+  pointer-events: auto;
+}
+
+.freq-range.is-high::-moz-range-thumb {
+  pointer-events: auto;
+}
+
+.freq-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  z-index: 20;
+  padding: 2px 5px;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  background: #1c1c1c;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) translateY(2px);
+  transition:
+    opacity 0.08s ease,
+    transform 0.08s ease;
+}
+
+.freq-slider.is-tip .freq-tip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 
 .audio-toolbar {
@@ -1719,6 +1881,22 @@ body.is-resizing-sampler {
   flex-direction: column;
   align-items: center;
   gap: 4px;
+}
+
+.sampler-fx > .fx-block:not(.fx-knob-block) {
+  align-self: stretch;
+  width: 100%;
+  align-items: stretch;
+}
+
+.sampler-fx > .fx-block:not(.fx-knob-block) .fx-label {
+  text-align: center;
+}
+
+.fx-block.fx-filter-block {
+  align-items: stretch;
+  align-self: stretch;
+  width: 100%;
 }
 
 .fx-knobs {
