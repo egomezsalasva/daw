@@ -162,13 +162,13 @@ function bindVolumeKnob() {
     }
     event.preventDefault();
     knob.setPointerCapture(event.pointerId);
-    drag = { x: event.clientX, value: Sampler.volumeDb };
+    drag = { y: event.clientY, value: Sampler.volumeDb };
   });
   knob.addEventListener("pointermove", (event) => {
     if (!drag) {
       return;
     }
-    Sampler.setVolumeDb(drag.value + (event.clientX - drag.x) / 6);
+    Sampler.setVolumeDb(drag.value - (event.clientY - drag.y) / 6);
   });
   const endDrag = () => {
     drag = null;
