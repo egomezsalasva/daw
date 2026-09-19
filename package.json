@@ -5,10 +5,30 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "dist": "electron-builder --mac dmg"
+  },
+  "build": {
+    "appId": "com.daw.app",
+    "productName": "DAW",
+    "directories": {
+      "output": "dist"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.music"
+    },
+    "files": [
+      "**/*",
+      "!dist/**",
+      "!**/.git/**"
+    ]
   },
   "devDependencies": {
     "electron": "^33.2.1",
+    "electron-builder": "^26.15.3",
     "prettier": "^3.9.6"
   },
   "pnpm": {
