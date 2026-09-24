@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; media-src https://*.ntslive.net https://*.radiomast.io; connect-src https://www.nts.live"
+      content="default-src 'self'; script-src 'self'; img-src 'self' https://i.ytimg.com https://i.discogs.com data:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' daw-yt: blob: https://*.ntslive.net https://*.radiomast.io; connect-src 'self' daw-yt: https://www.nts.live https://samplette.io"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DAW</title>
@@ -232,11 +232,11 @@
             <button
               type="button"
               class="rack-tab is-active"
-              data-tab="nts"
+              data-tab="sources"
               role="tab"
               aria-selected="true"
             >
-              NTS
+              Sources
             </button>
             <button
               type="button"
@@ -257,59 +257,103 @@
               Sampler
             </button>
           </div>
-          <div class="tab-panel is-open" data-panel="nts">
-            <div class="nts-channels">
-              <button
-                type="button"
-                class="nts-channel is-selected"
-                data-channel="1"
-              >
-                1
-              </button>
-              <button type="button" class="nts-channel" data-channel="2">
-                2
-              </button>
+          <div class="tab-panel is-open" data-panel="sources">
+            <div class="source-panel is-open" data-source-panel="nts">
+              <div class="nts-channels">
+                <button
+                  type="button"
+                  class="nts-channel is-selected"
+                  data-channel="1"
+                >
+                  1
+                </button>
+                <button type="button" class="nts-channel" data-channel="2">
+                  2
+                </button>
+              </div>
+              <div class="nts-controls">
+                <button
+                  id="ntsPlay"
+                  type="button"
+                  aria-label="Play NTS"
+                  aria-pressed="false"
+                >
+                  <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M4 2.5v11l10-5.5z" />
+                  </svg>
+                  <svg
+                    class="icon-pause"
+                    viewBox="0 0 16 16"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="2.5" width="3.5" height="11" rx="0.5" />
+                    <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.5" />
+                  </svg>
+                </button>
+                <button id="ntsRefresh" type="button" aria-label="Refresh NTS">
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path
+                      d="M13 8a5 5 0 1 1-1.4-3.4M13 2.6v3.5h-3.5"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+                <button
+                  id="ntsRecord"
+                  type="button"
+                  class="nts-record"
+                  aria-label="Record NTS into sampler"
+                  aria-pressed="false"
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <circle cx="8" cy="8" r="5" />
+                  </svg>
+                </button>
+              </div>
+              <p class="nts-show" id="ntsShow">Live</p>
             </div>
-            <div class="nts-controls">
-              <button
-                id="ntsPlay"
-                type="button"
-                aria-label="Play NTS"
-                aria-pressed="false"
-              >
-                <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M4 2.5v11l10-5.5z" />
-                </svg>
-                <svg class="icon-pause" viewBox="0 0 16 16" aria-hidden="true">
-                  <rect x="3" y="2.5" width="3.5" height="11" rx="0.5" />
-                  <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.5" />
-                </svg>
-              </button>
-              <button id="ntsRefresh" type="button" aria-label="Refresh NTS">
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path
-                    d="M13 8a5 5 0 1 1-1.4-3.4M13 2.6v3.5h-3.5"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-              </button>
-              <button
-                id="ntsRecord"
-                type="button"
-                class="nts-record"
-                aria-label="Record NTS into sampler"
-                aria-pressed="false"
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <circle cx="8" cy="8" r="5" />
-                </svg>
-              </button>
+            <div class="source-panel" data-source-panel="samplette" hidden>
+              <div class="samplette-controls">
+                <div class="nts-controls">
+                  <button
+                    id="sampletteFiltersBtn"
+                    type="button"
+                    aria-label="Samplette filters"
+                    aria-pressed="false"
+                  >
+                    Filters
+                  </button>
+                  <button
+                    id="sampletteRandom"
+                    type="button"
+                    aria-label="Random Samplette track"
+                  >
+                    Random
+                  </button>
+                </div>
+                <div class="nts-controls">
+                  <button
+                    id="sampletteRecord"
+                    type="button"
+                    class="nts-record"
+                    aria-label="Record Samplette into sampler"
+                    aria-pressed="false"
+                    disabled
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <circle cx="8" cy="8" r="5" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <p class="nts-show" id="sampletteStatus">
+                Pick filters, then Random
+              </p>
             </div>
-            <p class="nts-show" id="ntsShow">Live</p>
           </div>
           <div class="tab-panel" data-panel="audio">
             <div class="audio-toolbar">
@@ -379,16 +423,333 @@
             <p class="tab-copy" id="sliceStatus"></p>
           </div>
           <audio id="ntsAudio" crossorigin="anonymous"></audio>
+          <audio id="sampletteAudio" crossorigin="anonymous"></audio>
         </aside>
-        <div class="nts-monitor" id="ntsMonitor">
-          <div class="sampler-label">
-            <span class="sampler-name" id="ntsName">Channel 1 - Live</span>
-            <span class="sampler-time" id="ntsTime"></span>
-            <span class="sampler-rec-dot" id="ntsRecDot" hidden></span>
+        <div class="sources-monitor" id="sourcesMonitor">
+          <div class="source-pick" role="tablist" aria-label="Source">
+            <button
+              type="button"
+              class="source-pick-btn is-selected"
+              data-source="nts"
+              aria-pressed="true"
+            >
+              NTS
+            </button>
+            <button
+              type="button"
+              class="source-pick-btn"
+              data-source="samplette"
+              aria-pressed="false"
+            >
+              Samplette
+            </button>
           </div>
-          <div class="nts-stage" id="ntsStage">
-            <canvas id="ntsWaveform"></canvas>
-            <p class="nts-idle" id="ntsIdle">Channel 1 - Live</p>
+          <div
+            class="source-view is-open"
+            data-source-view="nts"
+            id="ntsMonitor"
+          >
+            <div class="sampler-label">
+              <span class="sampler-name" id="ntsName">Channel 1 - Live</span>
+              <span class="sampler-time" id="ntsTime"></span>
+              <span class="sampler-rec-dot" id="ntsRecDot" hidden></span>
+            </div>
+            <div class="nts-stage" id="ntsStage">
+              <canvas id="ntsWaveform"></canvas>
+              <p class="nts-idle" id="ntsIdle">Channel 1 - Live</p>
+            </div>
+          </div>
+          <div
+            class="source-view samplette-monitor"
+            data-source-view="samplette"
+            id="sampletteMonitor"
+            hidden
+          >
+            <div class="sampler-label">
+              <span class="sampler-name" id="sampletteName">Samplette</span>
+              <span class="sampler-time" id="sampletteTime"></span>
+              <span class="sampler-rec-dot" id="sampletteRecDot" hidden></span>
+            </div>
+            <div class="samplette-body">
+              <div class="nts-stage samplette-stage" id="sampletteStage">
+                <img
+                  id="sampletteThumb"
+                  class="samplette-thumb"
+                  alt=""
+                  hidden
+                />
+                <iframe
+                  id="sampletteFrame"
+                  class="samplette-frame"
+                  title="Samplette YouTube"
+                  referrerpolicy="strict-origin-when-cross-origin"
+                  allow="
+                    accelerometer;
+                    autoplay;
+                    clipboard-write;
+                    encrypted-media;
+                    gyroscope;
+                    picture-in-picture;
+                  "
+                  allowfullscreen
+                  hidden
+                ></iframe>
+                <canvas id="sampletteWaveform"></canvas>
+                <p class="nts-idle" id="sampletteIdle">
+                  Pick filters, then Random
+                </p>
+                <div class="samplette-filters" id="sampletteFilterPanel" hidden>
+                  <div
+                    class="samplette-filter-cats"
+                    role="tablist"
+                    aria-label="Filter category"
+                  >
+                    <button
+                      type="button"
+                      class="samplette-filter-cat is-active"
+                      data-filter-cat="genre"
+                      aria-selected="true"
+                    >
+                      Genre
+                    </button>
+                    <button
+                      type="button"
+                      class="samplette-filter-cat"
+                      data-filter-cat="style"
+                      aria-selected="false"
+                    >
+                      Style
+                    </button>
+                    <button
+                      type="button"
+                      class="samplette-filter-cat"
+                      data-filter-cat="country"
+                      aria-selected="false"
+                    >
+                      Region
+                    </button>
+                    <button
+                      type="button"
+                      class="samplette-filter-cat"
+                      data-filter-cat="key"
+                      aria-selected="false"
+                    >
+                      Key
+                    </button>
+                    <button
+                      type="button"
+                      class="samplette-filter-cat"
+                      data-filter-cat="range"
+                      aria-selected="false"
+                    >
+                      Range
+                    </button>
+                    <button id="sampletteResetFilters" type="button">
+                      Reset
+                    </button>
+                  </div>
+                  <div class="samplette-filter-panes">
+                    <div
+                      class="samplette-filter-pane is-open"
+                      data-filter-pane="genre"
+                    >
+                      <div class="samplette-check-col">
+                        <div class="samplette-check-toolbar">
+                          <input
+                            id="sampletteGenreSearch"
+                            type="search"
+                            placeholder="Search…"
+                            autocomplete="off"
+                            spellcheck="false"
+                          />
+                          <label class="samplette-toggle">
+                            <input id="sampletteExcludeGenre" type="checkbox" />
+                            <span>Exclude</span>
+                          </label>
+                          <label class="samplette-toggle">
+                            <input id="sampletteStrictGenre" type="checkbox" />
+                            <span>Match all</span>
+                          </label>
+                        </div>
+                        <div
+                          class="samplette-check-list"
+                          id="sampletteGenre"
+                        ></div>
+                      </div>
+                      <div
+                        class="samplette-selected"
+                        id="sampletteGenreSelected"
+                        aria-label="Selected genres"
+                      ></div>
+                    </div>
+                    <div
+                      class="samplette-filter-pane"
+                      data-filter-pane="style"
+                      hidden
+                    >
+                      <div class="samplette-check-col">
+                        <div class="samplette-check-toolbar">
+                          <input
+                            id="sampletteStyleSearch"
+                            type="search"
+                            placeholder="Search…"
+                            autocomplete="off"
+                            spellcheck="false"
+                          />
+                          <label class="samplette-toggle">
+                            <input id="sampletteExcludeStyle" type="checkbox" />
+                            <span>Exclude</span>
+                          </label>
+                          <label class="samplette-toggle">
+                            <input id="sampletteStrictStyle" type="checkbox" />
+                            <span>Match all</span>
+                          </label>
+                        </div>
+                        <div
+                          class="samplette-check-list"
+                          id="sampletteStyle"
+                        ></div>
+                      </div>
+                      <div
+                        class="samplette-selected"
+                        id="sampletteStyleSelected"
+                        aria-label="Selected styles"
+                      ></div>
+                    </div>
+                    <div
+                      class="samplette-filter-pane"
+                      data-filter-pane="country"
+                      hidden
+                    >
+                      <div class="samplette-check-col">
+                        <div class="samplette-check-toolbar">
+                          <input
+                            id="sampletteCountrySearch"
+                            type="search"
+                            placeholder="Search…"
+                            autocomplete="off"
+                            spellcheck="false"
+                          />
+                          <label class="samplette-toggle">
+                            <input
+                              id="sampletteExcludeCountry"
+                              type="checkbox"
+                            />
+                            <span>Exclude</span>
+                          </label>
+                        </div>
+                        <div
+                          class="samplette-check-list"
+                          id="sampletteCountry"
+                        ></div>
+                      </div>
+                      <div
+                        class="samplette-selected"
+                        id="sampletteCountrySelected"
+                        aria-label="Selected regions"
+                      ></div>
+                    </div>
+                    <div
+                      class="samplette-filter-pane"
+                      data-filter-pane="key"
+                      hidden
+                    >
+                      <div class="samplette-check-col">
+                        <div class="samplette-check-toolbar">
+                          <input
+                            id="sampletteKeySearch"
+                            type="search"
+                            placeholder="Search…"
+                            autocomplete="off"
+                            spellcheck="false"
+                          />
+                          <label class="samplette-toggle">
+                            <input id="sampletteExcludeKey" type="checkbox" />
+                            <span>Exclude</span>
+                          </label>
+                        </div>
+                        <div
+                          class="samplette-check-list"
+                          id="sampletteKey"
+                        ></div>
+                      </div>
+                      <div
+                        class="samplette-selected"
+                        id="sampletteKeySelected"
+                        aria-label="Selected keys"
+                      ></div>
+                    </div>
+                    <div
+                      class="samplette-filter-pane samplette-filter-ranges"
+                      data-filter-pane="range"
+                      hidden
+                    >
+                      <label>
+                        BPM
+                        <span>
+                          <input
+                            id="sampletteMinBpm"
+                            type="number"
+                            min="0"
+                            max="300"
+                            placeholder="min"
+                          />
+                          <input
+                            id="sampletteMaxBpm"
+                            type="number"
+                            min="0"
+                            max="300"
+                            placeholder="max"
+                          />
+                        </span>
+                      </label>
+                      <label>
+                        Year
+                        <span>
+                          <input
+                            id="sampletteMinYear"
+                            type="number"
+                            min="1900"
+                            max="2100"
+                            placeholder="min"
+                          />
+                          <input
+                            id="sampletteMaxYear"
+                            type="number"
+                            min="1900"
+                            max="2100"
+                            placeholder="max"
+                          />
+                        </span>
+                      </label>
+                      <label>
+                        Views
+                        <span>
+                          <input
+                            id="sampletteMinViews"
+                            type="number"
+                            min="0"
+                            placeholder="min"
+                          />
+                          <input
+                            id="sampletteMaxViews"
+                            type="number"
+                            min="0"
+                            placeholder="max"
+                          />
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <aside
+                class="samplette-meta"
+                id="sampletteMeta"
+                aria-label="Track metadata"
+                hidden
+              ></aside>
+            </div>
           </div>
         </div>
         <div class="sampler" id="sampler" hidden>

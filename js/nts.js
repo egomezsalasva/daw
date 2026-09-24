@@ -402,7 +402,9 @@ export const Nts = {
 };
 
 export function bindNts() {
-  ntsPlay.addEventListener("click", () => {
+  ntsPlay.addEventListener("click", async () => {
+    const { Samplette } = await import("./samplette.js");
+    Samplette.stopPlayback();
     if (Nts.playing) {
       Nts.pause();
     } else {

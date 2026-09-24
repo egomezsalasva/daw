@@ -1,6 +1,7 @@
 import { Library, bindLibrary } from "./js/library.js";
 import { bindMidi } from "./js/midi.js";
 import { Nts, bindNts } from "./js/nts.js";
+import { bindSamplette } from "./js/samplette.js";
 import { bindPack } from "./js/pack.js";
 import { Rack, bindRack } from "./js/rack.js";
 import { bindSampler, buildPitchKeys } from "./js/sampler/bind.js";
@@ -31,6 +32,7 @@ bindPack();
 bindSong();
 bindMidi();
 bindNts();
+bindSamplette();
 bindLibrary();
 bindStems();
 bindRack();

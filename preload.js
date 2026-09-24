@@ -29,4 +29,9 @@ contextBridge.exposeInMainWorld("daw", {
       return () => ipcRenderer.removeListener("stems:progress", handler);
     },
   },
+  samplette: {
+    lovs: () => ipcRenderer.invoke("samplette:lovs"),
+    random: (payload) => ipcRenderer.invoke("samplette:random", payload),
+    audioUrl: (videoId) => ipcRenderer.invoke("samplette:audioUrl", videoId),
+  },
 });

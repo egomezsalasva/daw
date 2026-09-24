@@ -1,17 +1,47 @@
 import { Nts } from "./nts.js";
+import { Samplette } from "./samplette.js";
 import { Sampler } from "./sampler/core.js";
 import { Tracks } from "./tracks/core.js";
 
 const RACK_MIN_HEIGHT = 120;
-const RACK_DEFAULT_HEIGHT = 160;
+const RACK_DEFAULT_HEIGHT = 280;
 /** Leave room for transport + a usable timeline strip. */
 const WORKSPACE_MIN = 160;
 
 export const Rack = {
-  tab: "nts",
+  tab: "sources",
+  source: "nts",
   /** Space auditions the sampler when true; otherwise transport play/pause. */
   spaceAuditions: false,
   height: RACK_DEFAULT_HEIGHT,
+
+  setSource(source) {
+    if (source !== "nts" && source !== "samplette") {
+      return;
+    }
+    this.source = source;
+    document.querySelectorAll(".source-pick-btn").forEach((button) => {
+      const selected = button.dataset.source === source;
+      button.classList.toggle("is-selected", selected);
+      button.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+    document.querySelectorAll(".source-panel").forEach((panel) => {
+      const open = panel.dataset.sourcePanel === source;
+      panel.classList.toggle("is-open", open);
+      panel.toggleAttribute("hidden", !open);
+    });
+    document.querySelectorAll(".source-view").forEach((view) => {
+      const open = view.dataset.sourceView === source;
+      view.classList.toggle("is-open", open);
+      view.toggleAttribute("hidden", !open);
+    });
+    document
+      .querySelector(".nts")
+      ?.classList.toggle("is-samplette", source === "samplette");
+    if (source === "samplette") {
+      Samplette.loadLovs();
+    }
+  },
 
   setTab(tab) {
     this.tab = tab;
@@ -26,16 +56,21 @@ export const Rack = {
     document.querySelectorAll(".tab-panel").forEach((panel) => {
       panel.classList.toggle("is-open", panel.dataset.panel === tab);
     });
+    const sourcesFocus = tab === "sources";
     const audioFocus = tab === "audio";
-    const ntsFocus = tab === "nts";
     const samplerFocus = tab === "sampler";
-    document.getElementById("ntsMonitor")?.toggleAttribute("hidden", !ntsFocus);
+    document
+      .getElementById("sourcesMonitor")
+      ?.toggleAttribute("hidden", !sourcesFocus);
     document
       .getElementById("sampler")
       ?.toggleAttribute("hidden", !samplerFocus);
     document
       .getElementById("audioBrowser")
       ?.toggleAttribute("hidden", !audioFocus);
+    if (sourcesFocus) {
+      this.setSource(this.source);
+    }
   },
 
   maxHeight() {
@@ -69,8 +104,14 @@ export function bindRack() {
   document.querySelectorAll(".rack-tab").forEach((button) => {
     button.addEventListener("click", () => Rack.setTab(button.dataset.tab));
   });
+  document.querySelectorAll(".source-pick-btn").forEach((button) => {
+    button.addEventListener("click", () =>
+      Rack.setSource(button.dataset.source)
+    );
+  });
   document.getElementById("samplePlay").addEventListener("click", () => {
     Nts.stopRadio();
+    Samplette.stopPlayback();
     Sampler.playSample();
   });
   document.getElementById("sampleStop").addEventListener("click", () => {
@@ -102,6 +143,7 @@ export function bindRack() {
   Sampler.syncVolumeKnob();
   Sampler.syncReverbKnob();
   Sampler.syncFilterUi();
+  Rack.setSource(Rack.source);
 }
 
 function bindSamplerResize() {

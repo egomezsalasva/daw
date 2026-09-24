@@ -3,6 +3,10 @@ const { spawn } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const {
+  registerSampletteIpc,
+  registerSampletteProtocol,
+} = require("./samplette-main");
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -517,7 +521,41 @@ ipcMain.handle("stems:split", async (event, payload) => {
   });
 });
 
+registerSampletteIpc(ipcMain);
+
+/** YouTube rejects embeds from file:// (no Referer) with error 153. */
+function installYoutubeEmbedReferer() {
+  const referer = "https://samplette.io/";
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    {
+      urls: [
+        "https://www.youtube.com/embed/*",
+        "https://www.youtube-nocookie.com/embed/*",
+      ],
+    },
+    (details, callback) => {
+      const headers = { ...details.requestHeaders };
+      let hasReferer = false;
+      for (const name of Object.keys(headers)) {
+        if (name.toLowerCase() === "referer") {
+          if (headers[name]) {
+            hasReferer = true;
+          } else {
+            delete headers[name];
+          }
+        }
+      }
+      if (!hasReferer) {
+        headers.Referer = referer;
+      }
+      callback({ requestHeaders: headers });
+    }
+  );
+}
+
 app.whenReady().then(() => {
+  registerSampletteProtocol();
+  installYoutubeEmbedReferer();
   session.defaultSession.setPermissionRequestHandler(
     (_webContents, permission, callback) => {
       if (permission === "midi" || permission === "midiSysex") {

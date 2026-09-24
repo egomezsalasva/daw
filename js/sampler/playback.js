@@ -35,11 +35,15 @@ export const playbackApi = {
       this.liveData = new Float32Array(this.analyser.fftSize);
     }
 
-    if (!this.elementSource) {
+    if (!this.elementSources) {
+      this.elementSources = new WeakMap();
+    }
+
+    let source = this.elementSources.get(audioEl);
+    if (!source) {
       try {
-        this.elementSource = ctx.createMediaElementSource(audioEl);
-        this.elementSource.connect(this.analyser);
-        this.analyser.connect(ctx.destination);
+        source = ctx.createMediaElementSource(audioEl);
+        this.elementSources.set(audioEl, source);
       } catch {
         if (audioEl.captureStream && !this.liveSource) {
           this.liveSource = ctx.createMediaStreamSource(
@@ -47,7 +51,24 @@ export const playbackApi = {
           );
           this.liveSource.connect(this.analyser);
         }
+        return;
       }
+    }
+
+    if (this.elementSource && this.elementSource !== source) {
+      try {
+        this.elementSource.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }
+
+    this.elementSource = source;
+    try {
+      this.elementSource.connect(this.analyser);
+      this.analyser.connect(ctx.destination);
+    } catch {
+      // Graph already connected.
     }
   },
   startLive(audioEl, title) {
