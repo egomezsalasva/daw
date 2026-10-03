@@ -1856,6 +1856,26 @@ body.is-resizing-audio-column .audio-folder-row {
   font-variant-numeric: tabular-nums;
 }
 
+.samplette-controls .nts-controls #sampletteMatchTempo {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.samplette-controls #sampletteMatchTempo.is-active {
+  background: #2a2820;
+  border-color: #8a7348;
+  color: #e8d5a8;
+}
+
+.samplette-controls #sampletteMatchTempo.is-active:hover:not(:disabled) {
+  background: #322f24;
+  border-color: #a08858;
+  color: #f0e0b8;
+}
+
 .samplette-volume {
   display: flex;
   align-items: center;

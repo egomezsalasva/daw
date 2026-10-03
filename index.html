@@ -410,6 +410,18 @@
                     </svg>
                   </button>
                 </div>
+                <div class="nts-controls">
+                  <button
+                    id="sampletteMatchTempo"
+                    type="button"
+                    class="samplette-match-tempo"
+                    aria-label="Match playback to session tempo"
+                    aria-pressed="false"
+                    disabled
+                  >
+                    Match BPM
+                  </button>
+                </div>
                 <div class="samplette-fetch-bar" id="sampletteFetchBar" hidden>
                   <div class="samplette-fetch-track">
                     <div
@@ -809,8 +821,9 @@
                       hidden
                     >
                       <p class="samplette-match-help">
-                        Find tracks that become this key at your session tempo
-                        (rate-match). Other filters still apply.
+                        Find tracks that become this key at your session tempo.
+                        Use Match BPM on the Samplette controls to audition
+                        rate-matched. Other filters still apply.
                       </p>
                       <label class="samplette-match-field">
                         Key

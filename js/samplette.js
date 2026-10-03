@@ -1,5 +1,6 @@
 import { Nts } from "./nts.js";
 import { Sampler } from "./sampler/core.js";
+import { Transport } from "./transport.js";
 import { formatSeconds } from "./util.js";
 
 const sampletteAudio = document.getElementById("sampletteAudio");
@@ -30,6 +31,7 @@ const sampletteScrubAvailable = document.getElementById(
   "sampletteScrubAvailable"
 );
 const samplettePos = document.getElementById("samplettePos");
+const sampletteMatchTempo = document.getElementById("sampletteMatchTempo");
 const sampletteVolume = document.getElementById("sampletteVolume");
 const sampletteFilterPanel = document.getElementById("sampletteFilterPanel");
 const sampletteMeta = document.getElementById("sampletteMeta");
@@ -155,6 +157,75 @@ function parseOptionalNumber(input) {
   return Number.isFinite(value) ? value : null;
 }
 
+const SAMPLETTE_NOTE_NAMES = [
+  "C",
+  "C♯",
+  "D",
+  "D♯",
+  "E",
+  "F",
+  "F♯",
+  "G",
+  "G♯",
+  "A",
+  "A♯",
+  "B",
+];
+
+const SAMPLETTE_NOTE_TO_PC = {
+  c: 0,
+  "c#": 1,
+  db: 1,
+  d: 2,
+  "d#": 3,
+  eb: 3,
+  e: 4,
+  f: 5,
+  "f#": 6,
+  gb: 6,
+  g: 7,
+  "g#": 8,
+  ab: 8,
+  a: 9,
+  "a#": 10,
+  bb: 10,
+  b: 11,
+};
+
+function parseSampletteKey(text) {
+  if (text == null || text === "") {
+    return null;
+  }
+  const idMatch = String(text).match(/^(\d+)-(0|1)$/);
+  if (idMatch) {
+    return { pc: Number(idMatch[1]) % 12, major: idMatch[2] === "1" };
+  }
+  const normalized = String(text)
+    .trim()
+    .toLowerCase()
+    .replace(/♯/g, "#")
+    .replace(/♭/g, "b")
+    .replace(/\s+/g, " ");
+  const match = normalized.match(/^([a-g](?:#|b)?)\s*(major|minor|maj|min)$/);
+  if (!match) {
+    return null;
+  }
+  const pc = SAMPLETTE_NOTE_TO_PC[match[1]];
+  if (pc == null) {
+    return null;
+  }
+  return { pc, major: match[2].startsWith("maj") };
+}
+
+function formatSampletteKey(key) {
+  if (!key) {
+    return null;
+  }
+  return `${SAMPLETTE_NOTE_NAMES[((key.pc % 12) + 12) % 12]} ${
+    key.major ? "Major" : "Minor"
+  }`;
+}
+
 export const Samplette = {
   sample: null,
   playing: false,
@@ -208,6 +279,10 @@ export const Samplette = {
   ytPendingGetter: null,
   ytOrigin: "https://www.youtube-nocookie.com",
   ytTimePoll: null,
+  /** While recording, keep playback at original tempo. */
+  auditionRatePaused: false,
+  /** User toggled Match BPM audition on the controls button. */
+  auditionMatchOn: false,
 
   currentFilters() {
     return {
@@ -234,6 +309,125 @@ export const Samplette = {
       topic: false,
       keywords: [],
     };
+  },
+
+  /** Target tempo: Match filter BPM, else session transport BPM. */
+  matchTargetBpm() {
+    const fromFilter = parseOptionalNumber(sampletteMatchBpm);
+    if (fromFilter > 0) {
+      return fromFilter;
+    }
+    const session = Number(Transport?.bpm);
+    return session > 0 ? session : null;
+  },
+
+  sampleSourceBpm() {
+    const bpm = Number(this.sample?.tempo ?? this.sample?.bpm);
+    return bpm > 0 ? bpm : null;
+  },
+
+  /**
+   * Rate to hear the sample at target tempo. null if not possible.
+   */
+  matchPlaybackRate() {
+    const target = this.matchTargetBpm();
+    const source = this.sampleSourceBpm();
+    if (!(target > 0) || !(source > 0)) {
+      return null;
+    }
+    const rate = target / source;
+    if (!Number.isFinite(rate) || rate <= 0) {
+      return null;
+    }
+    return Math.min(4, Math.max(0.25, rate));
+  },
+
+  matchLandedKeyLabel() {
+    const rate = this.matchPlaybackRate();
+    const sourceKey = parseSampletteKey(this.sample?.key);
+    if (!(rate > 0) || !sourceKey) {
+      return null;
+    }
+    const shift = Math.round(12 * Math.log2(rate));
+    return formatSampletteKey({
+      pc: (((sourceKey.pc + shift) % 12) + 12) % 12,
+      major: sourceKey.major,
+    });
+  },
+
+  /** Snap to YouTube's discrete playback rates. */
+  nearestYtPlaybackRate(rate) {
+    const allowed = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+    let best = 1;
+    let bestDist = Infinity;
+    for (const value of allowed) {
+      const dist = Math.abs(value - rate);
+      if (dist < bestDist) {
+        best = value;
+        bestDist = dist;
+      }
+    }
+    return best;
+  },
+
+  toggleMatchTempo() {
+    if (!(this.matchPlaybackRate() > 0)) {
+      this.setStatus("Need track tempo to match BPM");
+      return;
+    }
+    this.auditionMatchOn = !this.auditionMatchOn;
+    this.applyMatchPlaybackRate();
+    this.syncUi();
+  },
+
+  applyMatchPlaybackRate({ forceOriginal = false } = {}) {
+    const useMatch =
+      !forceOriginal &&
+      !this.recording &&
+      !this.auditionRatePaused &&
+      this.auditionMatchOn;
+    const rate = useMatch ? (this.matchPlaybackRate() ?? 1) : 1;
+    if (sampletteAudio) {
+      try {
+        sampletteAudio.playbackRate = rate;
+        sampletteAudio.defaultPlaybackRate = rate;
+      } catch {
+        // Ignore.
+      }
+    }
+    if (!this.isLoaded() && this.audioMode === "preview") {
+      this.ytCommand("setPlaybackRate", [this.nearestYtPlaybackRate(rate)]);
+    }
+    this.syncMatchTempoUi();
+    return rate;
+  },
+
+  syncMatchTempoUi() {
+    if (!sampletteMatchTempo) {
+      return;
+    }
+    const target = this.matchTargetBpm();
+    const rate = this.matchPlaybackRate();
+    const canMatch =
+      rate != null && !(this.recording || this.auditionRatePaused);
+    const bpmLabel = target > 0 ? Math.round(target) : "—";
+    const on = Boolean(this.auditionMatchOn && canMatch);
+    sampletteMatchTempo.disabled = !canMatch;
+    sampletteMatchTempo.classList.toggle("is-active", on);
+    sampletteMatchTempo.setAttribute("aria-pressed", on ? "true" : "false");
+    sampletteMatchTempo.textContent = on
+      ? `Matching ${bpmLabel} BPM`
+      : `Match ${bpmLabel} BPM`;
+    const landed = this.matchLandedKeyLabel();
+    sampletteMatchTempo.title = canMatch
+      ? on
+        ? `Playing at ${bpmLabel} BPM (${rate.toFixed(2)}×)${
+            landed ? ` · ${landed}` : ""
+          }. Click to restore original tempo.`
+        : `Speed up or slow down to ${bpmLabel} BPM${
+            landed ? ` (${landed})` : ""
+          }`
+      : "Needs a track with tempo metadata";
   },
 
   filterSummary(filters) {
@@ -483,6 +677,21 @@ export const Samplette = {
       this.metaRow("Views", this.formatViews(s.views)),
       this.metaRow("Key", s.key),
       this.metaRow("Tempo", s.tempo != null ? `${s.tempo} BPM` : null),
+      (() => {
+        if (!this.auditionMatchOn) {
+          return "";
+        }
+        const rate = this.matchPlaybackRate();
+        const target = this.matchTargetBpm();
+        if (!(rate > 0) || !(target > 0) || Math.abs(rate - 1) < 0.005) {
+          return "";
+        }
+        const landed = this.matchLandedKeyLabel();
+        const label = landed
+          ? `${landed} @ ${Math.round(target)} BPM`
+          : `${Math.round(target)} BPM`;
+        return this.metaRow("At match", `${label} · ×${rate.toFixed(2)}`);
+      })(),
       this.metaRow("Genre", s.genres),
       this.metaRow("Style", s.styles),
       this.metaRow("Region", s.country),
@@ -830,10 +1039,14 @@ export const Samplette = {
       this.blobUrl = null;
     }
     if (sampletteAudio) {
+      sampletteAudio.playbackRate = 1;
+      sampletteAudio.defaultPlaybackRate = 1;
       sampletteAudio.removeAttribute("src");
       sampletteAudio.dataset.videoId = "";
       sampletteAudio.load?.();
     }
+    this.auditionRatePaused = false;
+    this.syncMatchTempoUi();
     if (sampletteFrame) {
       sampletteFrame.removeAttribute("src");
       sampletteFrame.dataset.videoId = "";
@@ -1027,10 +1240,12 @@ export const Samplette = {
       sampletteTime.textContent =
         known || current > 0 ? formatSeconds(current) : "";
     }
+    this.syncMatchTempoUi();
     this.syncBufferedUi();
   },
 
   syncUi() {
+    this.applyMatchPlaybackRate();
     const busy = this.loading || this.fetching || this.recording;
     const hasSample = Boolean(this.sample?.youtubeId);
     const loaded = this.isLoaded();
@@ -1491,6 +1706,7 @@ export const Samplette = {
     this.ytCommand("addEventListener", ["onVideoProgress"]);
     this.ytCommand("getDuration");
     this.applyPreviewVolume();
+    this.applyMatchPlaybackRate();
   },
 
   startYtTimePoll() {
@@ -1652,6 +1868,7 @@ export const Samplette = {
           // Ignore.
         }
       }
+      this.applyMatchPlaybackRate();
       this.startTransportTick();
       this.syncBufferedUi();
       this.syncUi();
@@ -1936,15 +2153,24 @@ export const Samplette = {
       }
       await Sampler.context().resume();
       Sampler.connectElement(sampletteAudio);
+      this.applyMatchPlaybackRate();
       await sampletteAudio.play();
       this.playing = true;
       this.startWave();
       this.startTransportTick();
       const pct = Math.round(Math.max(0, this.downloadRatio) * 100);
+      const rate =
+        this.auditionMatchOn && !this.auditionRatePaused
+          ? this.matchPlaybackRate()
+          : null;
+      const rateNote =
+        rate != null && Math.abs(rate - 1) > 0.005
+          ? ` · ×${rate.toFixed(2)}→${Math.round(this.matchTargetBpm())}`
+          : "";
       this.setStatus(
         this.fetching
-          ? `Playing · ${pct}% · ${this.sampleLabel()}`
-          : `Playing · ${this.sampleLabel()}`
+          ? `Playing · ${pct}%${rateNote} · ${this.sampleLabel()}`
+          : `Playing${rateNote} · ${this.sampleLabel()}`
       );
       this.syncUi();
       return true;
@@ -2004,6 +2230,7 @@ export const Samplette = {
       } else {
         this.ytCommand("playVideo");
       }
+      this.applyMatchPlaybackRate();
       this.playing = true;
       this.syncUi();
     }
@@ -2156,6 +2383,9 @@ export const Samplette = {
     this.playing = false;
     this.pendingPlay = false;
     sampletteAudio.pause();
+    // Capture original-tempo audio; match rate is audition-only.
+    this.auditionRatePaused = true;
+    this.applyMatchPlaybackRate({ forceOriginal: true });
     this.setStatus(
       startAt > 0 ? `Recording from ${formatSeconds(startAt)}…` : "Recording…"
     );
@@ -2187,6 +2417,7 @@ export const Samplette = {
       await this.waitUntilPlaying();
     } catch (error) {
       this.recording = false;
+      this.auditionRatePaused = false;
       this.playing = false;
       this.stopWave();
       if (this.recorder && this.recorder.state !== "inactive") {
@@ -2194,6 +2425,7 @@ export const Samplette = {
       }
       this.recorder = null;
       this.setStatus(error.message || "Could not start recording");
+      this.applyMatchPlaybackRate();
       this.syncUi();
       return;
     }
@@ -2246,6 +2478,8 @@ export const Samplette = {
     this.stopWave();
     if (!this.recorder || this.recorder.state === "inactive") {
       this.recording = false;
+      this.auditionRatePaused = false;
+      this.applyMatchPlaybackRate();
       this.syncUi();
       return Promise.resolve();
     }
@@ -2254,6 +2488,8 @@ export const Samplette = {
       this.recorder.addEventListener("stop", () => resolve(), { once: true });
       this.recorder.stop();
       this.recording = false;
+      this.auditionRatePaused = false;
+      this.applyMatchPlaybackRate();
       this.syncUi();
     });
   },
@@ -2367,6 +2603,9 @@ export function bindSamplette() {
   samplettePlay?.addEventListener("click", () => Samplette.togglePlay());
   sampletteFetch?.addEventListener("click", () => Samplette.fetchAudio());
   sampletteRecord?.addEventListener("click", () => Samplette.toggleRecord());
+  sampletteMatchTempo?.addEventListener("click", () =>
+    Samplette.toggleMatchTempo()
+  );
   sampletteFiltersBtn?.addEventListener("click", () =>
     Samplette.toggleFilters()
   );
