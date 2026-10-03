@@ -1302,14 +1302,22 @@ body.is-resizing-audio-column .audio-folder-row {
 }
 
 .samplette-fetch-bar {
-  height: 3px;
-  border-radius: 2px;
-  background: #222;
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .samplette-fetch-bar[hidden] {
   display: none;
+}
+
+.samplette-fetch-track {
+  position: relative;
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: #222;
+  overflow: hidden;
 }
 
 .samplette-fetch-fill {
@@ -1318,6 +1326,15 @@ body.is-resizing-audio-column .audio-folder-row {
   border-radius: 2px;
   background: #5a8ab8;
   transition: width 0.12s linear;
+}
+
+.samplette-fetch-pct {
+  flex: 0 0 auto;
+  min-width: 32px;
+  color: #9ab;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .samplette-fetch-bar.is-indeterminate .samplette-fetch-fill {

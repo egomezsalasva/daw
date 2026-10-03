@@ -9,6 +9,7 @@ const sampletteFetch = document.getElementById("sampletteFetch");
 const sampletteRecord = document.getElementById("sampletteRecord");
 const sampletteFetchBar = document.getElementById("sampletteFetchBar");
 const sampletteFetchFill = document.getElementById("sampletteFetchFill");
+const sampletteFetchPct = document.getElementById("sampletteFetchPct");
 const sampletteFiltersBtn = document.getElementById("sampletteFiltersBtn");
 const sampletteStatus = document.getElementById("sampletteStatus");
 const sampletteMonitor = document.getElementById("sampletteMonitor");
@@ -155,18 +156,20 @@ export const Samplette = {
   recording: false,
   loading: false,
   fetching: false,
-  /** 0–1 byte download progress while fetching; 1 when complete. */
+  endingRecord: false,
+  /** 0–1 byte download progress. 1 = file attached and ready. */
   downloadRatio: 1,
   /** @type {AbortController | null} */
   downloadAbort: null,
-  /** Generation token so stale fetch callbacks ignore after abort/random. */
   downloadToken: 0,
+  /** Scrub time captured at Fetch (or updated while waiting). */
+  playFromAt: 0,
+  /** User hit Play while fetch still running. */
+  pendingPlay: false,
   /** @type {null | "preview" | "loaded"} */
   audioMode: null,
   streamUrl: null,
   blobUrl: null,
-  /** Full blob waiting to replace an early partial while recording. */
-  pendingFullBlob: null,
   scrubbing: false,
   filtersOpen: false,
   filterCategory: "genre",
@@ -581,65 +584,42 @@ export const Samplette = {
     );
   },
 
-  /** End of the playable/downloaded region in seconds. */
   bufferedEnd() {
-    if (!this.isLoaded()) {
-      return 0;
-    }
-    const duration = this.trackDuration();
-    // While bytes are still arriving, prefer download progress for the scrub.
-    if (this.downloadRatio < 0.995 && duration > 0) {
-      return duration * this.downloadRatio;
-    }
-    if (!sampletteAudio) {
-      return 0;
-    }
-    const ranges = sampletteAudio.buffered;
-    if (!ranges || ranges.length === 0) {
-      return sampletteAudio.readyState >= 2
-        ? Math.max(
-            Number(sampletteAudio.currentTime) || 0,
-            Number(sampletteAudio.duration) || 0
-          )
-        : 0;
-    }
-    const playhead = Number(sampletteAudio.currentTime) || 0;
-    let fromStart = 0;
-    let aroundPlayhead = 0;
-    for (let i = 0; i < ranges.length; i += 1) {
-      const start = ranges.start(i);
-      const end = ranges.end(i);
-      if (start <= 0.35) {
-        fromStart = Math.max(fromStart, end);
-      }
-      if (start <= playhead + 0.05 && playhead <= end + 0.05) {
-        aroundPlayhead = Math.max(aroundPlayhead, end);
-      }
-    }
-    return Math.max(fromStart, aroundPlayhead);
+    return this.loadedMediaEnd();
   },
 
   bufferedRatio() {
-    if (!this.isLoaded()) {
-      return this.audioMode === "preview" ? 1 : 0;
-    }
-    if (this.downloadRatio < 0.995) {
+    if (this.fetching) {
       return Math.max(0, Math.min(1, this.downloadRatio));
     }
-    const duration = this.trackDuration();
-    if (!(duration > 0)) {
-      return sampletteAudio?.readyState >= 4 ? 1 : 0;
+    if (this.isLoaded()) {
+      return 1;
     }
-    return Math.max(0, Math.min(1, this.bufferedEnd() / duration));
+    return this.audioMode === "preview" ? 1 : 0;
   },
 
-  /** True once fetched audio can play (even if download still running). */
   canUseLoadedAudio() {
     return (
       this.isLoaded() &&
       Boolean(sampletteAudio) &&
       sampletteAudio.readyState >= 2
     );
+  },
+
+  scrubSeconds() {
+    if (this.isLoaded() && sampletteAudio) {
+      return Math.max(0, Number(sampletteAudio.currentTime) || 0);
+    }
+    if (this.fetching) {
+      return Math.max(0, this.playFromAt || 0);
+    }
+    if (sampletteScrub && this.trackDuration() > 0) {
+      const ratio = Number(sampletteScrub.value) / 1000;
+      if (Number.isFinite(ratio)) {
+        return Math.max(0, ratio * this.trackDuration());
+      }
+    }
+    return Math.max(0, Number(this.ytCurrentTime) || 0);
   },
 
   syncBufferedUi() {
@@ -649,39 +629,50 @@ export const Samplette = {
       sampletteScrubAvailable.style.width = pct;
     }
     sampletteScrub?.style.setProperty("--buffered", pct);
-    const downloading =
-      this.downloadRatio < 0.995 && (this.fetching || this.isLoaded());
-    sampletteScrub?.classList.toggle("is-partial", downloading);
-    if (this.fetching && !this.isLoaded()) {
+    sampletteScrub?.classList.toggle("is-partial", this.fetching);
+    if (this.fetching) {
       this.setFetchProgress(this.downloadRatio > 0 ? this.downloadRatio : -1);
-    } else if (downloading) {
-      this.setFetchProgress(Math.max(0, this.downloadRatio));
-      if (!this.recording && sampletteStatus) {
-        sampletteStatus.textContent = `Downloading · ${Math.round(this.downloadRatio * 100)}% · ${this.sampleLabel()}`;
-      }
+      const n = Math.round(Math.max(0, this.downloadRatio) * 100);
+      this.setStatus(
+        this.pendingPlay
+          ? `Fetching · ${n}% · play when ready…`
+          : `Fetching · ${n}% · ${this.sampleLabel()}`
+      );
     } else if (this.isLoaded()) {
-      const wasDownloading = sampletteFetchBar && !sampletteFetchBar.hidden;
       this.setFetchProgress(null);
-      if (wasDownloading && !this.recording) {
-        this.setStatus(`Ready · ${this.sampleLabel()}`);
-      }
+    } else {
+      this.setFetchProgress(null);
     }
   },
 
-  /** Cancel an in-flight Samplette audio download (e.g. on Random). */
+  loadedMediaEnd() {
+    if (!sampletteAudio || !this.isLoaded()) {
+      return 0;
+    }
+    const d = Number(sampletteAudio.duration);
+    if (Number.isFinite(d) && d > 0) {
+      return d;
+    }
+    const ranges = sampletteAudio.buffered;
+    if (ranges?.length) {
+      return ranges.end(ranges.length - 1);
+    }
+    return 0;
+  },
+
   abortDownload() {
     this.downloadToken += 1;
     if (this.downloadAbort) {
       try {
         this.downloadAbort.abort();
       } catch {
-        // Already aborted.
+        // Ignore.
       }
       this.downloadAbort = null;
     }
     this.fetching = false;
     this.downloadRatio = 1;
-    this.pendingFullBlob = null;
+    this.pendingPlay = false;
     this.setFetchProgress(null);
   },
 
@@ -695,7 +686,6 @@ export const Samplette = {
       URL.revokeObjectURL(this.blobUrl);
       this.blobUrl = null;
     }
-    this.pendingFullBlob = null;
     if (sampletteAudio) {
       sampletteAudio.removeAttribute("src");
       sampletteAudio.dataset.videoId = "";
@@ -709,6 +699,8 @@ export const Samplette = {
     this.streamUrl = null;
     this.audioMode = null;
     this.playing = false;
+    this.pendingPlay = false;
+    this.playFromAt = 0;
     this.scrubbing = false;
     this.downloadRatio = 1;
     this.ytCurrentTime = 0;
@@ -725,38 +717,48 @@ export const Samplette = {
       sampletteFetchBar.hidden = true;
       sampletteFetchBar.classList.remove("is-indeterminate");
       sampletteFetchFill.style.width = "0%";
+      if (sampletteFetchPct) {
+        sampletteFetchPct.textContent = "";
+      }
       return;
     }
     sampletteFetchBar.hidden = false;
     if (ratio < 0) {
       sampletteFetchBar.classList.add("is-indeterminate");
       sampletteFetchFill.style.width = "40%";
+      if (sampletteFetchPct) {
+        sampletteFetchPct.textContent = "…";
+      }
       return;
     }
+    const pct = Math.max(0, Math.min(100, ratio * 100));
     sampletteFetchBar.classList.remove("is-indeterminate");
-    sampletteFetchFill.style.width = `${Math.max(0, Math.min(100, ratio * 100))}%`;
+    sampletteFetchFill.style.width = `${pct}%`;
+    if (sampletteFetchPct) {
+      sampletteFetchPct.textContent = `${Math.round(pct)}%`;
+    }
   },
 
   syncMonitor() {
     const label = this.sampleLabel();
     if (sampletteIdle) {
-      const buffered = this.bufferedRatio();
-      sampletteIdle.textContent =
-        this.fetching && !this.isLoaded()
-          ? "Fetching audio…"
-          : this.loading
-            ? "Loading…"
-            : this.isLoaded() && buffered < 0.995
-              ? `Buffering ${Math.round(buffered * 100)}%…`
-              : this.sample
-                ? label
-                : "Pick filters, then Random";
+      sampletteIdle.textContent = this.fetching
+        ? this.downloadRatio > 0
+          ? `Fetching ${Math.round(this.downloadRatio * 100)}%…`
+          : "Fetching audio…"
+        : this.loading
+          ? "Loading…"
+          : this.sample
+            ? label
+            : "Pick filters, then Random";
     }
     if (sampletteName) {
       sampletteName.textContent = label;
     }
     const loaded = this.isLoaded();
-    const preview = Boolean(this.sample?.youtubeId) && !loaded;
+    // Preview only when not fetching and not loaded — never fight the download.
+    const preview =
+      Boolean(this.sample?.youtubeId) && !loaded && !this.fetching;
     sampletteStage?.classList.toggle(
       "is-live",
       this.playing || this.recording || Boolean(this.sample)
@@ -769,7 +771,7 @@ export const Samplette = {
       if (preview && this.sample?.youtubeId) {
         if (sampletteFrame.dataset.videoId !== this.sample.youtubeId) {
           this.ytCurrentTime = 0;
-          this.ytDuration = Number(this.sample.duration) || 0;
+          this.ytDuration = this.normalizeDuration(this.sample.duration) || 0;
           this.playing = true;
           this.audioMode = "preview";
           this.loadYt(this.sample.youtubeId, {
@@ -778,27 +780,30 @@ export const Samplette = {
           });
         }
         sampletteFrame.hidden = false;
-      } else if (!this.fetching) {
-        if (loaded) {
-          sampletteFrame.hidden = true;
-        } else {
+      } else if (this.fetching || loaded) {
+        // Hide YT while downloading / playing fetched audio — do not reload it.
+        sampletteFrame.hidden = true;
+        if (this.fetching) {
           sampletteFrame.removeAttribute("src");
           sampletteFrame.dataset.videoId = "";
-          sampletteFrame.hidden = true;
         }
+      } else {
+        sampletteFrame.removeAttribute("src");
+        sampletteFrame.dataset.videoId = "";
+        sampletteFrame.hidden = true;
       }
     }
 
     const showTransport =
-      ((preview || loaded) && !this.filtersOpen) ||
-      (this.fetching && Boolean(this.sample));
+      (preview || loaded || this.fetching) &&
+      !this.filtersOpen &&
+      Boolean(this.sample);
     if (sampletteTransport) {
       sampletteTransport.hidden = !showTransport;
     }
     if (sampletteScrub) {
-      // Enable scrub as soon as the stream can play (loaded), even while
-      // later parts are still buffering.
-      sampletteScrub.disabled = !loaded && (this.fetching || !preview);
+      // Scrub works in preview, during fetch (sets start point), and when loaded.
+      sampletteScrub.disabled = !this.sample || this.filtersOpen;
     }
 
     if (!loaded && !this.recording && sampletteWaveCtx && sampletteWaveform) {
@@ -827,26 +832,36 @@ export const Samplette = {
 
   currentPlayback() {
     if (this.isLoaded() && sampletteAudio) {
-      const duration = Number(sampletteAudio.duration);
-      const current = Number(sampletteAudio.currentTime) || 0;
+      const mediaDuration = Number(sampletteAudio.duration);
+      const sampleDuration = this.normalizeDuration(this.sample?.duration);
       return {
-        current,
-        duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
+        current: Math.max(0, Number(sampletteAudio.currentTime) || 0),
+        duration:
+          Number.isFinite(mediaDuration) && mediaDuration > 0
+            ? mediaDuration
+            : sampleDuration || 0,
       };
     }
-    const duration =
-      this.normalizeDuration(this.ytDuration) ||
-      this.normalizeDuration(this.sample?.duration);
+    if (this.fetching) {
+      return {
+        current: Math.max(0, this.playFromAt || 0),
+        duration:
+          this.normalizeDuration(this.sample?.duration) ||
+          this.normalizeDuration(this.ytDuration),
+      };
+    }
     return {
       current: Math.max(0, Number(this.ytCurrentTime) || 0),
-      duration,
+      duration:
+        this.normalizeDuration(this.ytDuration) ||
+        this.normalizeDuration(this.sample?.duration),
     };
   },
 
   syncTransportUi() {
     if (
       this.filtersOpen ||
-      (!this.isLoaded() && this.audioMode !== "preview")
+      (!this.isLoaded() && this.audioMode !== "preview" && !this.fetching)
     ) {
       return;
     }
@@ -887,21 +902,20 @@ export const Samplette = {
     if (samplettePlay) {
       samplettePlay.disabled =
         this.recording ||
-        (!streamReady && !canPlay) ||
-        (this.fetching && !streamReady && !loaded);
+        (!hasSample && !canPlay) ||
+        (!streamReady && !canPlay && !this.fetching);
     }
 
     if (sampletteFetch) {
-      const downloading =
-        this.downloadRatio < 0.995 && (this.fetching || loaded);
+      const pct = Math.round(Math.max(0, this.downloadRatio) * 100);
       sampletteFetch.disabled = !hasSample || busy || loaded;
-      sampletteFetch.classList.toggle("is-ready", loaded && !downloading);
+      sampletteFetch.classList.toggle("is-ready", loaded);
       sampletteFetch.textContent = loaded
-        ? downloading
-          ? "Fetching…"
-          : "Fetched"
+        ? "Fetched"
         : this.fetching
-          ? "Fetching…"
+          ? this.downloadRatio > 0
+            ? `${pct}%`
+            : "Fetching…"
           : "Fetch";
     }
 
@@ -912,14 +926,11 @@ export const Samplette = {
     );
     if (sampletteRecord) {
       sampletteRecord.disabled =
-        this.loading ||
-        (!streamReady && !this.recording) ||
-        (this.fetching && !streamReady && !this.recording);
+        this.loading || this.fetching || (!streamReady && !this.recording);
     }
 
     if (sampletteRandom) {
-      sampletteRandom.disabled =
-        this.loading || this.fetching || this.recording;
+      sampletteRandom.disabled = this.loading || this.recording;
     }
 
     sampletteFiltersBtn?.classList.toggle("is-active", this.filtersOpen);
@@ -1244,10 +1255,10 @@ export const Samplette = {
     const tick = () => {
       if (
         !this.scrubbing &&
-        (this.isLoaded() || this.audioMode === "preview")
+        (this.isLoaded() || this.audioMode === "preview" || this.fetching)
       ) {
         this.syncTransportUi();
-      } else if (this.isLoaded()) {
+      } else if (this.fetching) {
         this.syncBufferedUi();
       }
       this.transportRaf = requestAnimationFrame(tick);
@@ -1429,21 +1440,44 @@ export const Samplette = {
     }
   },
 
-  async attachStream(src, { videoId, mode, autoplay = false } = {}) {
-    sampletteAudio.src = src;
-    sampletteAudio.dataset.videoId = videoId || "";
+  async attachBlob(blob, { videoId, startAt = 0 } = {}) {
+    if (!blob) {
+      return;
+    }
+    if (this.blobUrl) {
+      URL.revokeObjectURL(this.blobUrl);
+    }
+    this.blobUrl = URL.createObjectURL(blob);
+    sampletteAudio.src = this.blobUrl;
+    sampletteAudio.dataset.videoId = videoId || this.sample?.youtubeId || "";
+    sampletteAudio.preload = "auto";
     sampletteAudio.load();
-    await this.waitForAudioEvent("canplay");
-    this.audioMode = mode;
+    await this.waitForAudioEvent("canplay", 20000);
+    this.audioMode = "loaded";
+    this.downloadRatio = 1;
+    this.fetching = false;
+    const target = Math.max(0, Number(startAt) || 0);
+    const duration = Number(sampletteAudio.duration) || 0;
+    const seekTo =
+      duration > 0 ? Math.min(target, Math.max(0, duration - 0.05)) : target;
+    try {
+      sampletteAudio.currentTime = seekTo > 0.05 ? seekTo : 0;
+    } catch {
+      // Ignore.
+    }
+    if (seekTo > 0.05) {
+      try {
+        await this.seekAudioTo(seekTo);
+      } catch {
+        // Ignore.
+      }
+    }
     this.startTransportTick();
     this.syncBufferedUi();
     this.syncUi();
-    if (autoplay) {
-      await this.play();
-    }
   },
 
-  async fetchBlobProgressive(url, { onProgress, onEarlyBlob, signal } = {}) {
+  async fetchBlob(url, { onProgress, signal } = {}) {
     const response = await fetch(url, { signal });
     if (!response.ok) {
       throw new Error(`Fetch failed (${response.status})`);
@@ -1454,15 +1488,13 @@ export const Samplette = {
       onProgress?.(-1);
       const blob = await response.blob();
       onProgress?.(1);
-      await onEarlyBlob?.(blob);
       return blob;
     }
     const reader = response.body.getReader();
     const chunks = [];
     let received = 0;
-    let earlySent = false;
-    // ~384KB is usually enough for canplay on the opening section.
-    const earlyBytes = 384 * 1024;
+    // If Content-Length is missing, still advance a soft % so the UI moves.
+    let softTotal = 0;
     while (true) {
       if (signal?.aborted) {
         try {
@@ -1478,39 +1510,57 @@ export const Samplette = {
       }
       chunks.push(value);
       received += value.byteLength;
-      const ratio = total > 0 ? received / total : -1;
-      onProgress?.(ratio);
-      if (!earlySent && received >= earlyBytes) {
-        earlySent = true;
-        try {
-          await onEarlyBlob?.(new Blob(chunks, { type: mime }));
-        } catch {
-          earlySent = false;
-        }
+      if (total > 0) {
+        onProgress?.(Math.min(0.99, received / total));
+      } else {
+        softTotal = Math.max(softTotal, received * 1.35, 512 * 1024);
+        onProgress?.(Math.min(0.95, received / softTotal));
       }
     }
-    const blob = new Blob(chunks, { type: mime });
     onProgress?.(1);
-    return blob;
+    return new Blob(chunks, { type: mime });
   },
 
-  async fetchAudio() {
+  isUnavailableVideoError(error) {
+    const msg = String(error?.message || error || "").toLowerCase();
+    return (
+      msg.includes("not available") ||
+      msg.includes("unavailable") ||
+      msg.includes("private video") ||
+      msg.includes("video has been removed") ||
+      msg.includes("age-restricted") ||
+      msg.includes("copyright")
+    );
+  },
+
+  friendlyFetchError(error) {
+    const msg = String(error?.message || error || "Fetch failed");
+    return (
+      msg
+        .replace(/^Error invoking remote method '[^']+':\s*Error:\s*/i, "")
+        .replace(/^ERROR:\s*/i, "")
+        .replace(/^\[youtube\]\s*[\w-]+:\s*/i, "")
+        .trim() || "Fetch failed"
+    );
+  },
+
+  async fetchAudio({ skipRetry = 0 } = {}) {
     if (!this.sample?.youtubeId || this.recording) {
       return;
     }
-    if (this.isLoaded() && this.downloadRatio >= 0.995) {
+    if (this.isLoaded()) {
       return;
     }
-    // Restart if a previous download is still running.
+    const scrubAt = this.scrubSeconds();
     this.abortDownload();
-    const resumeAt = Math.max(0, Number(this.ytCurrentTime) || 0);
-    const wasPlaying = this.playing;
     const videoId = this.sample.youtubeId;
     const token = this.downloadToken;
     const controller = new AbortController();
     this.downloadAbort = controller;
     this.fetching = true;
     this.downloadRatio = 0;
+    this.pendingPlay = false;
+    this.playFromAt = scrubAt;
     this.playing = false;
     this.ytCommand("pauseVideo");
     this.stopYtTimePoll();
@@ -1518,6 +1568,7 @@ export const Samplette = {
     this.stopWave();
     this.setFetchProgress(-1);
     this.setStatus(`Fetching · ${this.sampleLabel()}`);
+    this.startTransportTick();
     this.syncUi();
     try {
       Nts.stopRadio();
@@ -1533,47 +1584,21 @@ export const Samplette = {
       }
       this.stopYtTimePoll();
 
-      let earlyReady = false;
-      const blob = await this.fetchBlobProgressive(streamUrl, {
+      const blob = await this.fetchBlob(streamUrl, {
         signal: controller.signal,
         onProgress: (ratio) => {
           if (token !== this.downloadToken) {
             return;
           }
-          this.downloadRatio = ratio < 0 ? this.downloadRatio : ratio;
-          this.setFetchProgress(ratio);
+          if (ratio >= 0) {
+            this.downloadRatio = ratio;
+          }
+          // Avoid syncUi here — it would thrash the monitor/YT frame.
           this.syncBufferedUi();
-        },
-        onEarlyBlob: async (partial) => {
-          if (token !== this.downloadToken || earlyReady || this.recording) {
-            return;
-          }
-          if (this.blobUrl) {
-            URL.revokeObjectURL(this.blobUrl);
-          }
-          this.blobUrl = URL.createObjectURL(partial);
-          await this.attachStream(this.blobUrl, {
-            videoId,
-            mode: "loaded",
-            autoplay: false,
-          });
-          if (token !== this.downloadToken) {
-            return;
-          }
-          earlyReady = true;
-          // Unlock play/record as soon as the start can play.
-          this.fetching = false;
-          const maxSeek = this.bufferedEnd();
-          const seekTo =
-            maxSeek > 0.5 ? Math.min(resumeAt, Math.max(0, maxSeek - 0.2)) : 0;
-          if (seekTo > 0) {
-            await this.seekAudioTo(seekTo);
-          }
-          this.setStatus(`Ready · ${this.sampleLabel()}`);
-          this.syncBufferedUi();
-          this.syncUi();
-          if (wasPlaying) {
-            await this.play();
+          if (sampletteFetch) {
+            const pct = Math.round(Math.max(0, this.downloadRatio) * 100);
+            sampletteFetch.textContent =
+              this.downloadRatio > 0 ? `${pct}%` : "Fetching…";
           }
         },
       });
@@ -1582,22 +1607,18 @@ export const Samplette = {
         return;
       }
 
-      // Swap to the complete file when download finishes (not mid-record).
-      this.downloadRatio = 1;
-      this.fetching = false;
-      this.setFetchProgress(null);
       this.downloadAbort = null;
-      if (this.recording) {
-        this.pendingFullBlob = blob;
-        this.syncBufferedUi();
-        this.syncUi();
-        return;
-      }
-      await this.applyFullBlob(blob, {
+      await this.attachBlob(blob, {
         videoId,
-        resumeAt: Number(sampletteAudio?.currentTime) || resumeAt || 0,
-        resumePlaying: this.playing || wasPlaying,
+        startAt: this.playFromAt,
       });
+      this.setFetchProgress(null);
+      this.setStatus(`Ready · ${this.sampleLabel()}`);
+      this.syncUi();
+      if (this.pendingPlay) {
+        this.pendingPlay = false;
+        await this.playLoaded(this.playFromAt);
+      }
     } catch (error) {
       const aborted =
         error?.name === "AbortError" || token !== this.downloadToken;
@@ -1612,14 +1633,23 @@ export const Samplette = {
       }
       this.downloadRatio = 1;
       this.setFetchProgress(null);
+      if (this.isUnavailableVideoError(error) && skipRetry < 4) {
+        this.setStatus("Video unavailable — trying another…");
+        this.syncUi();
+        await this.random();
+        if (this.sample?.youtubeId && this.sample.youtubeId !== videoId) {
+          await this.fetchAudio({ skipRetry: skipRetry + 1 });
+        }
+        return;
+      }
       if (!this.isLoaded()) {
         this.audioMode = "preview";
       }
-      this.setStatus(error.message || "Fetch failed");
+      this.setStatus(this.friendlyFetchError(error));
       this.syncUi();
       if (!this.isLoaded() && this.sample?.youtubeId) {
         this.loadYt(this.sample.youtubeId, {
-          start: resumeAt,
+          start: scrubAt,
           autoplay: false,
           mute: false,
         });
@@ -1627,33 +1657,31 @@ export const Samplette = {
     }
   },
 
-  async applyFullBlob(
-    blob,
-    { videoId, resumeAt = 0, resumePlaying = false } = {}
-  ) {
-    if (!blob) {
+  async playLoaded(seekTo) {
+    if (!this.canUseLoadedAudio()) {
       return;
     }
-    this.pendingFullBlob = null;
-    if (this.blobUrl) {
-      URL.revokeObjectURL(this.blobUrl);
+    const duration = Number(sampletteAudio.duration) || 0;
+    let target = Math.max(0, Number(seekTo) || 0);
+    if (duration > 0) {
+      target = Math.min(target, Math.max(0, duration - 0.05));
     }
-    this.blobUrl = URL.createObjectURL(blob);
-    this.downloadRatio = 1;
-    await this.attachStream(this.blobUrl, {
-      videoId: videoId || this.sample?.youtubeId,
-      mode: "loaded",
-      autoplay: false,
-    });
-    if (resumeAt > 0) {
-      await this.seekAudioTo(resumeAt);
-    }
-    this.setFetchProgress(null);
-    this.setStatus(`Ready · ${this.sampleLabel()}`);
-    this.syncBufferedUi();
-    this.syncUi();
-    if (resumePlaying) {
-      await this.play();
+    try {
+      if (Math.abs((Number(sampletteAudio.currentTime) || 0) - target) > 0.15) {
+        await this.seekAudioTo(target);
+      }
+      await Sampler.context().resume();
+      Sampler.connectElement(sampletteAudio);
+      await sampletteAudio.play();
+      this.playing = true;
+      this.startWave();
+      this.startTransportTick();
+      this.setStatus(`Playing · ${this.sampleLabel()}`);
+      this.syncUi();
+    } catch (error) {
+      this.playing = false;
+      this.setStatus(error.message || "Playback failed");
+      this.syncUi();
     }
   },
 
@@ -1661,48 +1689,65 @@ export const Samplette = {
     if (this.recording) {
       return;
     }
-    if (!this.canUseLoadedAudio() && this.audioMode !== "preview") {
-      return;
-    }
     Nts.stopRadio();
-    if (this.canUseLoadedAudio() || this.isLoaded()) {
-      try {
-        await Sampler.context().resume();
-        Sampler.connectElement(sampletteAudio);
-        await sampletteAudio.play();
-        this.playing = true;
-        this.startWave();
-        this.startTransportTick();
-        this.syncUi();
-      } catch (error) {
-        this.playing = false;
-        this.setStatus(error.message || "Playback failed");
-        this.syncUi();
-      }
+    if (this.fetching) {
+      this.pendingPlay = true;
+      this.playFromAt = this.scrubSeconds();
+      samplettePlay?.classList.toggle("is-active", true);
+      this.syncBufferedUi();
+      this.syncUi();
       return;
     }
-    if (this.audioMode === "preview" && this.sample?.youtubeId) {
-      this.ytCommand("playVideo");
+    if (this.isLoaded()) {
+      await this.playLoaded(this.scrubSeconds());
+      return;
+    }
+    if (this.sample?.youtubeId) {
+      this.audioMode = "preview";
+      if (
+        !sampletteFrame?.src ||
+        sampletteFrame.dataset.videoId !== this.sample.youtubeId
+      ) {
+        this.loadYt(this.sample.youtubeId, {
+          start: this.ytCurrentTime || 0,
+          autoplay: true,
+          mute: false,
+        });
+      } else {
+        this.ytCommand("playVideo");
+      }
       this.playing = true;
       this.syncUi();
     }
   },
 
   stopPlayback() {
+    this.pendingPlay = false;
     if (this.isLoaded()) {
-      sampletteAudio?.pause();
+      try {
+        sampletteAudio?.pause();
+      } catch {
+        // Ignore.
+      }
       this.stopWave();
-      this.syncTransportUi();
     } else {
       this.ytCommand("pauseVideo");
     }
     this.playing = false;
+    this.syncTransportUi();
     this.syncUi();
   },
 
   async togglePlay() {
     if (this.recording) {
       await this.toggleRecord();
+      return;
+    }
+    if (this.pendingPlay) {
+      this.pendingPlay = false;
+      samplettePlay?.classList.toggle("is-active", false);
+      this.syncBufferedUi();
+      this.syncUi();
       return;
     }
     if (this.playing) {
@@ -1722,8 +1767,10 @@ export const Samplette = {
   scrubToRatio(ratio) {
     const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
     let { duration } = this.currentPlayback();
-    if (!(duration > 0) && this.audioMode === "preview") {
-      this.ytCommand("getDuration");
+    if (!(duration > 0)) {
+      if (this.audioMode === "preview") {
+        this.ytCommand("getDuration");
+      }
       duration =
         this.normalizeDuration(this.ytDuration) ||
         this.normalizeDuration(this.sample?.duration);
@@ -1731,24 +1778,18 @@ export const Samplette = {
     if (!(duration > 0)) {
       return;
     }
-    let next = clamped * duration;
+    const next = clamped * duration;
+    this.playFromAt = next;
     if (this.isLoaded() && sampletteAudio) {
-      // Keep the playhead inside audio that's already available.
-      const available = this.bufferedEnd();
-      if (available > 0.25 && next > available - 0.12) {
-        next = Math.max(0, available - 0.12);
-        if (sampletteScrub) {
-          sampletteScrub.value = String(Math.round((next / duration) * 1000));
-        }
-      }
       try {
         sampletteAudio.currentTime = next;
       } catch {
-        // Ignore seek errors while buffering.
+        // Ignore.
       }
-    } else if (this.audioMode === "preview") {
+    } else if (this.fetching) {
       this.ytCurrentTime = next;
-      // YouTube iframe API: seekTo(seconds, allowSeekAhead)
+    } else if (this.audioMode === "preview" || this.sample?.youtubeId) {
+      this.ytCurrentTime = next;
       this.ytCommand("seekTo", [next, true]);
       if (this.playing) {
         this.ytCommand("playVideo");
@@ -1760,7 +1801,6 @@ export const Samplette = {
     if (sampletteTime && !this.recording) {
       sampletteTime.textContent = formatSeconds(next);
     }
-    this.syncBufferedUi();
   },
 
   waitUntilPlaying() {
@@ -1790,22 +1830,10 @@ export const Samplette = {
       const elapsed = (performance.now() - this.recordStartedAt) / 1000;
       const resumeAt = Math.max(0, (this.recordStartAt || 0) + elapsed);
       await this.stopRecord();
-      if (this.pendingFullBlob) {
-        try {
-          await this.applyFullBlob(this.pendingFullBlob, {
-            videoId: this.sample?.youtubeId,
-            resumeAt,
-            resumePlaying: false,
-          });
-        } catch {
-          // Keep the early blob if swap fails.
-        }
-      } else {
-        try {
-          await this.seekAudioTo(resumeAt);
-        } catch {
-          // Keep going.
-        }
+      try {
+        await this.seekAudioTo(resumeAt);
+      } catch {
+        // Keep going.
       }
       this.playing = false;
       this.syncUi();
@@ -1823,21 +1851,17 @@ export const Samplette = {
       this.setStatus("Random a track first");
       return;
     }
-    if (!this.canUseLoadedAudio() && !this.isLoaded()) {
-      this.setStatus("Fetch the track before recording");
+    if (!this.canUseLoadedAudio()) {
+      this.setStatus(
+        this.fetching
+          ? "Wait for fetch to finish"
+          : "Fetch the track before recording"
+      );
       return;
     }
-    if (sampletteAudio.readyState < 2) {
-      this.setStatus("Still buffering the start…");
-      return;
-    }
-    const available = this.bufferedEnd();
-
-    let startAt = Math.max(0, Number(sampletteAudio.currentTime) || 0);
-    if (available > 0.35 && startAt > available - 0.2) {
-      startAt = Math.max(0, available - 0.2);
-    }
+    const startAt = Math.max(0, Number(sampletteAudio.currentTime) || 0);
     this.playing = false;
+    this.pendingPlay = false;
     sampletteAudio.pause();
     this.setStatus(
       startAt > 0 ? `Recording from ${formatSeconds(startAt)}…` : "Recording…"
@@ -2130,6 +2154,7 @@ export function bindSamplette() {
       return;
     }
     Samplette.playing = false;
+    Samplette.pendingPlay = false;
     Samplette.stopWave();
     Samplette.syncUi();
   });
@@ -2140,19 +2165,14 @@ export function bindSamplette() {
     }
   });
   sampletteAudio?.addEventListener("pause", () => {
-    if (!Samplette.recording && !Samplette.scrubbing) {
-      Samplette.playing = false;
-      Samplette.stopWave();
-      Samplette.syncUi();
+    if (Samplette.recording || Samplette.scrubbing) {
+      return;
     }
+    Samplette.playing = false;
+    Samplette.stopWave();
+    Samplette.syncUi();
   });
-  for (const eventName of [
-    "progress",
-    "loadeddata",
-    "canplay",
-    "canplaythrough",
-    "durationchange",
-  ]) {
+  for (const eventName of ["loadeddata", "canplay", "durationchange"]) {
     sampletteAudio?.addEventListener(eventName, () => {
       Samplette.syncBufferedUi();
     });

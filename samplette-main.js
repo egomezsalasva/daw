@@ -317,14 +317,38 @@ function runYtDlp(args) {
         resolve(stdout.trim());
         return;
       }
-      reject(
-        new Error(
-          stderr.trim().split("\n").pop() ||
-            `yt-dlp failed${code != null ? ` (${code})` : ""}`
-        )
-      );
+      const raw =
+        stderr.trim().split("\n").pop() ||
+        `yt-dlp failed${code != null ? ` (${code})` : ""}`;
+      reject(new Error(friendlyYtError(raw)));
     });
   });
+}
+
+function friendlyYtError(raw) {
+  const text = String(raw || "");
+  const lower = text.toLowerCase();
+  if (
+    lower.includes("not available") ||
+    lower.includes("private video") ||
+    lower.includes("video has been removed") ||
+    lower.includes("is unavailable") ||
+    lower.includes("copyright") ||
+    lower.includes("who has blocked it")
+  ) {
+    return "This YouTube video is unavailable";
+  }
+  if (lower.includes("sign in to confirm") || lower.includes("age")) {
+    return "This YouTube video is age-restricted";
+  }
+  // Strip yt-dlp / Electron IPC noise from the status line.
+  return (
+    text
+      .replace(/^ERROR:\s*/i, "")
+      .replace(/^\[youtube\]\s*[\w-]+:\s*/i, "")
+      .replace(/^Error invoking remote method '[^']+':\s*Error:\s*/i, "")
+      .trim() || "YouTube audio failed"
+  );
 }
 
 async function resolveYoutubeAudioUrl(videoId) {
@@ -420,20 +444,25 @@ function registerSampletteProtocol() {
         return new Response("Missing video id", { status: 400 });
       }
       const audioUrl = await resolveYoutubeAudioUrl(videoId);
-      const upstream = await net.fetch(audioUrl, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-          Referer: "https://www.youtube.com/",
-        },
-      });
-      const headers = new Headers(upstream.headers);
-      headers.set("Access-Control-Allow-Origin", "*");
-      headers.set("Access-Control-Allow-Headers", "*");
+      const headers = {
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        Referer: "https://www.youtube.com/",
+      };
+      // Forward Range so the <audio> element can seek / buffer progressively.
+      const range = request.headers.get("Range");
+      if (range) {
+        headers.Range = range;
+      }
+      const upstream = await net.fetch(audioUrl, { headers });
+      const outHeaders = new Headers(upstream.headers);
+      outHeaders.set("Access-Control-Allow-Origin", "*");
+      outHeaders.set("Access-Control-Allow-Headers", "*");
+      outHeaders.set("Accept-Ranges", "bytes");
       return new Response(upstream.body, {
         status: upstream.status,
         statusText: upstream.statusText,
-        headers,
+        headers: outHeaders,
       });
     } catch (error) {
       return new Response(String(error.message || error), { status: 502 });
