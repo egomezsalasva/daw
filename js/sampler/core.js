@@ -28,6 +28,8 @@ export const Sampler = {
   sliceReverb: {},
   sliceFilter: {},
   volumeDb: 0,
+  /** Working tempo for the loaded sample (source meta stays original). */
+  takeBpm: null,
   manualTransients: [],
   suppressedTransients: [],
   dragTransient: null,

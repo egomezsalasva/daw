@@ -31,7 +31,7 @@ export const mapApi = {
         }
       });
     }
-    return {
+    const map = {
       transientStep: this.transientStep,
       manualTransients: this.manualTransients.slice(),
       suppressedTransients: this.suppressedTransients.slice(),
@@ -60,11 +60,19 @@ export const mapApi = {
         ])
       ),
     };
+    const bpm = Number(this.takeBpm);
+    if (Number.isFinite(bpm) && bpm > 0) {
+      map.bpm = bpm;
+    }
+    return map;
   },
   applyMap(map) {
     if (!map) {
       return;
     }
+    const mappedBpm = Number(map.bpm);
+    this.takeBpm =
+      Number.isFinite(mappedBpm) && mappedBpm > 0 ? mappedBpm : this.takeBpm;
     this.transientStep = Math.min(
       3,
       Math.max(1, Number(map.transientStep) || 1)
@@ -110,6 +118,52 @@ export const mapApi = {
   storeMap() {
     Library.stash();
   },
+
+  syncBpmUi() {
+    const input = document.getElementById("sampleBpm");
+    const reset = document.getElementById("sampleBpmReset");
+    if (!input) {
+      return;
+    }
+    const item = Library.items.find(
+      (entry) => String(entry.id) === String(Library.selectedId)
+    );
+    const bpm =
+      Number(this.takeBpm) > 0
+        ? Number(this.takeBpm)
+        : Library.takeWorkingBpm?.(item);
+    const original = Library.takeOriginalBpm?.(item);
+    const formatBpm = (value) =>
+      Number.isInteger(value)
+        ? String(value)
+        : String(Math.round(value * 10) / 10);
+    const available = Boolean(this.buffer) && Number(bpm) > 0;
+    const busy = Boolean(Library.bpmBusy);
+    input.disabled = !available || busy;
+    if (reset) {
+      const originalLabel = Number(original) > 0 ? formatBpm(original) : null;
+      reset.textContent = originalLabel
+        ? `original (${originalLabel}bpm)`
+        : "original";
+      reset.title = originalLabel
+        ? `Reset to original tempo (${originalLabel} BPM)`
+        : "Reset to original tempo";
+      reset.disabled =
+        !available ||
+        busy ||
+        !(Number(original) > 0) ||
+        Math.abs(Number(bpm) - Number(original)) < 0.05;
+    }
+    if (!available) {
+      input.value = "";
+      return;
+    }
+    if (document.activeElement === input && !busy) {
+      return;
+    }
+    input.value = formatBpm(Number(bpm));
+  },
+
   splitOnTransients() {
     if (!this.buffer) {
       this.transientCandidates = [];

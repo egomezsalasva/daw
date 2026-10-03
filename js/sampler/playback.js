@@ -113,6 +113,7 @@ export const playbackApi = {
       this.batchMidi = null;
     }
     this.syncBatchUi?.();
+    this.syncBpmUi?.();
     const keys = document.getElementById("pitchKeys");
     if (keys) {
       keys.classList.toggle("is-open", this.pitchOpen && hasSample);

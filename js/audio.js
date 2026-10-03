@@ -172,3 +172,30 @@ export function resolveTransients(candidates, step, manual, suppressed) {
   (manual || []).forEach((sample) => starts.add(sample));
   return [...starts].sort((left, right) => left - right);
 }
+
+/**
+ * Bake a playback-rate change into a new buffer (tempo retarget).
+ * playRate > 1 shortens the clip (higher BPM).
+ */
+export async function resampleBuffer(buffer, playRate) {
+  const rate = Number(playRate);
+  if (!buffer || !Number.isFinite(rate) || rate <= 0) {
+    return buffer;
+  }
+  if (Math.abs(rate - 1) < 0.0001) {
+    return buffer;
+  }
+  const clamped = Math.min(4, Math.max(0.25, rate));
+  const length = Math.max(1, Math.floor(buffer.length / clamped));
+  const offline = new OfflineAudioContext(
+    Math.max(1, buffer.numberOfChannels || 1),
+    length,
+    buffer.sampleRate
+  );
+  const source = offline.createBufferSource();
+  source.buffer = buffer;
+  source.playbackRate.value = clamped;
+  source.connect(offline.destination);
+  source.start(0);
+  return offline.startRendering();
+}

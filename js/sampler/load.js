@@ -91,6 +91,7 @@ export const loadApi = {
   clear(message) {
     this.buffer = null;
     this.sampleName = "";
+    this.takeBpm = null;
     this.preferSample = false;
     this.previewSamples = null;
     this.previewPeaks = null;

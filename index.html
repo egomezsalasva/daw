@@ -922,6 +922,33 @@
                   />
                 </label>
               </div>
+              <div class="fx-block fx-bpm-block">
+                <span class="fx-label">BPM</span>
+                <div class="sampler-bpm-row">
+                  <label class="sampler-bpm">
+                    <input
+                      id="sampleBpm"
+                      type="number"
+                      min="20"
+                      max="400"
+                      step="0.1"
+                      value=""
+                      aria-label="Sample tempo BPM"
+                      title="Retarget sample tempo (slices follow)"
+                      disabled
+                    />
+                  </label>
+                  <button
+                    id="sampleBpmReset"
+                    type="button"
+                    class="sampler-bpm-reset"
+                    title="Reset to original tempo"
+                    disabled
+                  >
+                    original
+                  </button>
+                </div>
+              </div>
               <div class="fx-block fx-filter-block">
                 <span class="fx-label">Freq</span>
                 <div

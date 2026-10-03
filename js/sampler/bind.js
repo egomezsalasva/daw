@@ -1,3 +1,4 @@
+import { Library } from "../library.js";
 import { pinchDistance } from "../util.js";
 import { samplerDrop, waveRatio, waveformCanvas, waveUi } from "./dom.js";
 import { Sampler } from "./core.js";
@@ -222,6 +223,29 @@ export function bindSampler() {
   window.addEventListener("dragover", (event) => event.preventDefault());
   window.addEventListener("drop", (event) => event.preventDefault());
 
+  const sampleBpm = document.getElementById("sampleBpm");
+  const sampleBpmReset = document.getElementById("sampleBpmReset");
+  sampleBpm?.addEventListener("change", () => {
+    if (!Library.selectedId) {
+      Sampler.syncBpmUi();
+      return;
+    }
+    Library.setTakeBpm(Library.selectedId, sampleBpm.value);
+  });
+  sampleBpm?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") {
+      return;
+    }
+    event.preventDefault();
+    sampleBpm.blur();
+  });
+  sampleBpmReset?.addEventListener("click", () => {
+    if (!Library.selectedId) {
+      return;
+    }
+    Library.resetTakeBpm(Library.selectedId);
+  });
+
   new ResizeObserver(() => {
     if (!Sampler.liveRaf) {
       Sampler.draw();
@@ -229,4 +253,5 @@ export function bindSampler() {
     Sampler.syncChunkButtons();
   }).observe(samplerDrop);
   Sampler.draw();
+  Sampler.syncBpmUi();
 }
