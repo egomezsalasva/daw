@@ -57,7 +57,7 @@ async function placeStems(stems, source) {
     return;
   }
 
-  let firstId = null;
+  let focusId = null;
   for (const name of STEM_ORDER) {
     const wav = stems[name];
     if (!wav) {
@@ -78,14 +78,30 @@ async function placeStems(stems, source) {
       meta: source?.meta
         ? { ...source.meta, title: `${sourceName} - ${label}` }
         : { title: `${sourceName} - ${label}`, source: "stems" },
+      recordedAt: source?.recordedAt,
     });
-    if (!firstId) {
-      firstId = item.id;
+    if (!focusId) {
+      focusId = item.id;
     }
   }
+  // Add last so unshift puts "full" at the top of the folder.
+  if (source?.buffer) {
+    const full = Library.add({
+      buffer: source.buffer,
+      name: `${sourceName} - full`,
+      peaks: source.peaks ? source.peaks.slice() : null,
+      duration: source.duration || source.buffer.duration,
+      folderId: folder.id,
+      meta: source.meta
+        ? { ...source.meta, title: `${sourceName} - full` }
+        : { title: `${sourceName} - full`, source: "stems" },
+      recordedAt: source.recordedAt,
+    });
+    focusId = full.id;
+  }
   Library.revealFolder(folder.id);
-  if (firstId) {
-    Library.highlight(firstId);
+  if (focusId) {
+    Library.highlight(focusId);
   }
 }
 

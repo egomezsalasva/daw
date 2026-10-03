@@ -494,7 +494,7 @@ export const Library = {
       : "";
     const title = meta.title || item.name;
     const openLink = meta.youtubeId
-      ? `<button type="button" class="audio-meta-open" data-open-samplette="${escapeHtml(String(item.id))}">Open in Samplette</button>`
+      ? `<button type="button" class="audio-meta-open" data-open-samplette="${escapeHtml(String(item.id))}">View source</button>`
       : "";
     const rows = [
       this.metaRowHtml("Artist", meta.artist),

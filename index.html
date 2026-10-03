@@ -537,17 +537,25 @@
                 ></iframe>
                 <canvas id="sampletteWaveform"></canvas>
                 <div class="samplette-transport" id="sampletteTransport" hidden>
-                  <input
-                    id="sampletteScrub"
-                    class="samplette-scrub"
-                    type="range"
-                    min="0"
-                    max="1000"
-                    value="0"
-                    step="1"
-                    aria-label="Scrub Samplette audio"
-                    disabled
-                  />
+                  <div class="samplette-scrub-wrap">
+                    <div class="samplette-scrub-track" aria-hidden="true">
+                      <div
+                        class="samplette-scrub-available"
+                        id="sampletteScrubAvailable"
+                      ></div>
+                    </div>
+                    <input
+                      id="sampletteScrub"
+                      class="samplette-scrub"
+                      type="range"
+                      min="0"
+                      max="1000"
+                      value="0"
+                      step="1"
+                      aria-label="Scrub Samplette audio"
+                      disabled
+                    />
+                  </div>
                   <div class="samplette-transport-row">
                     <span id="samplettePos">0:00</span>
                     <label class="samplette-volume">
