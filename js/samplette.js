@@ -4,7 +4,11 @@ import { formatSeconds } from "./util.js";
 
 const sampletteAudio = document.getElementById("sampletteAudio");
 const sampletteRandom = document.getElementById("sampletteRandom");
+const samplettePlay = document.getElementById("samplettePlay");
+const sampletteFetch = document.getElementById("sampletteFetch");
 const sampletteRecord = document.getElementById("sampletteRecord");
+const sampletteFetchBar = document.getElementById("sampletteFetchBar");
+const sampletteFetchFill = document.getElementById("sampletteFetchFill");
 const sampletteFiltersBtn = document.getElementById("sampletteFiltersBtn");
 const sampletteStatus = document.getElementById("sampletteStatus");
 const sampletteMonitor = document.getElementById("sampletteMonitor");
@@ -15,8 +19,11 @@ const sampletteTime = document.getElementById("sampletteTime");
 const sampletteRecDot = document.getElementById("sampletteRecDot");
 const sampletteWaveform = document.getElementById("sampletteWaveform");
 const sampletteWaveCtx = sampletteWaveform?.getContext("2d");
-const sampletteThumb = document.getElementById("sampletteThumb");
 const sampletteFrame = document.getElementById("sampletteFrame");
+const sampletteTransport = document.getElementById("sampletteTransport");
+const sampletteScrub = document.getElementById("sampletteScrub");
+const samplettePos = document.getElementById("samplettePos");
+const sampletteVolume = document.getElementById("sampletteVolume");
 const sampletteFilterPanel = document.getElementById("sampletteFilterPanel");
 const sampletteMeta = document.getElementById("sampletteMeta");
 const sampletteHistory = document.getElementById("sampletteHistory");
@@ -144,6 +151,12 @@ export const Samplette = {
   playing: false,
   recording: false,
   loading: false,
+  fetching: false,
+  /** @type {null | "preview" | "loaded"} */
+  audioMode: null,
+  streamUrl: null,
+  blobUrl: null,
+  scrubbing: false,
   filtersOpen: false,
   filterCategory: "genre",
   recorder: null,
@@ -151,13 +164,16 @@ export const Samplette = {
   recordStartedAt: 0,
   recordTimer: null,
   waveRaf: null,
+  transportRaf: null,
   recentIds: [],
   history: [],
   lovs: null,
+  recordStartAt: 0,
   ytCurrentTime: 0,
+  ytDuration: 0,
+  ytPendingGetter: null,
   ytOrigin: "https://www.youtube-nocookie.com",
   ytTimePoll: null,
-  recordStartAt: 0,
 
   currentFilters() {
     return {
@@ -398,78 +414,138 @@ export const Samplette = {
 
   async openHistory(id) {
     const entry = this.history.find((row) => String(row.id) === String(id));
-    if (!entry?.youtubeId || this.loading || this.recording) {
+    if (!entry?.youtubeId || this.loading || this.fetching || this.recording) {
       return;
     }
     if (this.sample?.id === entry.id) {
       return;
     }
     await this.stopRecord();
-    sampletteAudio.pause();
-    sampletteAudio.removeAttribute("src");
-    sampletteAudio.dataset.videoId = "";
-    this.stopWave();
-    this.stopYtTimePoll();
+    this.clearAudio();
     Nts.stopRadio();
     this.filtersOpen = false;
     this.sample = entry;
     this.ytCurrentTime = 0;
+    this.ytDuration = Number(entry.duration) || 0;
     this.playing = true;
-    if (sampletteFrame) {
-      sampletteFrame.dataset.videoId = "";
-    }
+    this.audioMode = "preview";
     this.setStatus(this.sampleLabel());
     this.syncUi();
+  },
+
+  isLoaded() {
+    return (
+      this.audioMode === "loaded" &&
+      this.sample?.youtubeId &&
+      sampletteAudio?.dataset.videoId === this.sample.youtubeId
+    );
+  },
+
+  clearAudio() {
+    sampletteAudio?.pause();
+    this.stopWave();
+    this.stopTransportTick();
+    this.stopYtTimePoll();
+    if (this.blobUrl) {
+      URL.revokeObjectURL(this.blobUrl);
+      this.blobUrl = null;
+    }
+    if (sampletteAudio) {
+      sampletteAudio.removeAttribute("src");
+      sampletteAudio.dataset.videoId = "";
+      sampletteAudio.load?.();
+    }
+    if (sampletteFrame) {
+      sampletteFrame.removeAttribute("src");
+      sampletteFrame.dataset.videoId = "";
+      sampletteFrame.hidden = true;
+    }
+    this.streamUrl = null;
+    this.audioMode = null;
+    this.playing = false;
+    this.scrubbing = false;
+    this.ytCurrentTime = 0;
+    this.ytDuration = 0;
+    this.setFetchProgress(null);
+  },
+
+  setFetchProgress(ratio) {
+    if (!sampletteFetchBar || !sampletteFetchFill) {
+      return;
+    }
+    if (ratio == null) {
+      sampletteFetchBar.hidden = true;
+      sampletteFetchBar.classList.remove("is-indeterminate");
+      sampletteFetchFill.style.width = "0%";
+      return;
+    }
+    sampletteFetchBar.hidden = false;
+    if (ratio < 0) {
+      sampletteFetchBar.classList.add("is-indeterminate");
+      sampletteFetchFill.style.width = "40%";
+      return;
+    }
+    sampletteFetchBar.classList.remove("is-indeterminate");
+    sampletteFetchFill.style.width = `${Math.max(0, Math.min(100, ratio * 100))}%`;
   },
 
   syncMonitor() {
     const label = this.sampleLabel();
     if (sampletteIdle) {
-      sampletteIdle.textContent = this.loading
-        ? "Loading…"
-        : this.sample
-          ? label
-          : "Pick filters, then Random";
+      sampletteIdle.textContent = this.fetching
+        ? "Fetching audio…"
+        : this.loading
+          ? "Loading…"
+          : this.sample
+            ? label
+            : "Pick filters, then Random";
     }
     if (sampletteName) {
       sampletteName.textContent = label;
     }
-    const live = this.playing || this.recording;
-    sampletteStage?.classList.toggle("is-live", live || Boolean(this.sample));
-    sampletteStage?.classList.toggle("is-recording", this.recording);
+    const loaded = this.isLoaded();
+    const preview = Boolean(this.sample?.youtubeId) && !loaded;
     sampletteStage?.classList.toggle(
-      "has-video",
-      Boolean(this.sample?.youtubeId)
+      "is-live",
+      this.playing || this.recording || Boolean(this.sample)
     );
+    sampletteStage?.classList.toggle("is-recording", this.recording);
+    sampletteStage?.classList.toggle("has-preview", preview || this.fetching);
+    sampletteStage?.classList.toggle("is-loaded", loaded);
 
-    if (sampletteThumb) {
-      if (this.sample?.thumb) {
-        sampletteThumb.src = this.sample.thumb;
-        sampletteThumb.hidden = false;
-      } else {
-        sampletteThumb.removeAttribute("src");
-        sampletteThumb.hidden = true;
-      }
-    }
     if (sampletteFrame) {
-      if (this.sample?.youtubeId) {
+      if (preview && this.sample?.youtubeId) {
         if (sampletteFrame.dataset.videoId !== this.sample.youtubeId) {
           this.ytCurrentTime = 0;
+          this.ytDuration = Number(this.sample.duration) || 0;
           this.playing = true;
+          this.audioMode = "preview";
           this.loadYt(this.sample.youtubeId, {
             autoplay: true,
             mute: false,
           });
         }
         sampletteFrame.hidden = false;
-      } else {
-        sampletteFrame.removeAttribute("src");
-        sampletteFrame.dataset.videoId = "";
-        sampletteFrame.hidden = true;
-        this.playing = false;
+      } else if (!this.fetching) {
+        if (loaded) {
+          sampletteFrame.hidden = true;
+        } else {
+          sampletteFrame.removeAttribute("src");
+          sampletteFrame.dataset.videoId = "";
+          sampletteFrame.hidden = true;
+        }
       }
     }
-    if (!live && sampletteWaveCtx && sampletteWaveform) {
+
+    const showTransport = (preview || loaded) && !this.filtersOpen;
+    if (sampletteTransport) {
+      sampletteTransport.hidden = !showTransport;
+    }
+    if (sampletteScrub) {
+      sampletteScrub.disabled = !showTransport || this.fetching;
+    }
+
+    if (!loaded && !this.recording && sampletteWaveCtx && sampletteWaveform) {
       sampletteWaveCtx.clearRect(
         0,
         0,
@@ -477,19 +553,108 @@ export const Samplette = {
         sampletteWaveform.height
       );
     }
+    this.syncTransportUi();
     this.syncMeta();
   },
 
+  normalizeDuration(value) {
+    let seconds = Number(value);
+    if (!Number.isFinite(seconds) || seconds <= 0) {
+      return 0;
+    }
+    // Samplette sometimes returns milliseconds.
+    if (seconds > 10000) {
+      seconds /= 1000;
+    }
+    return seconds;
+  },
+
+  currentPlayback() {
+    if (this.isLoaded() && sampletteAudio) {
+      const duration = Number(sampletteAudio.duration);
+      const current = Number(sampletteAudio.currentTime) || 0;
+      return {
+        current,
+        duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
+      };
+    }
+    const duration =
+      this.normalizeDuration(this.ytDuration) ||
+      this.normalizeDuration(this.sample?.duration);
+    return {
+      current: Math.max(0, Number(this.ytCurrentTime) || 0),
+      duration,
+    };
+  },
+
+  syncTransportUi() {
+    if (
+      this.filtersOpen ||
+      (!this.isLoaded() && this.audioMode !== "preview")
+    ) {
+      return;
+    }
+    const { current, duration } = this.currentPlayback();
+    const known = duration > 0;
+    if (sampletteScrub && !this.scrubbing) {
+      sampletteScrub.value = known
+        ? String(Math.round((current / duration) * 1000))
+        : "0";
+    }
+    if (samplettePos) {
+      samplettePos.textContent = known
+        ? `${formatSeconds(current)} / ${formatSeconds(duration)}`
+        : formatSeconds(current);
+    }
+    if (sampletteTime && !this.recording) {
+      sampletteTime.textContent =
+        known || current > 0 ? formatSeconds(current) : "";
+    }
+  },
+
   syncUi() {
+    const busy = this.loading || this.fetching || this.recording;
+    const hasSample = Boolean(this.sample?.youtubeId);
+    const loaded = this.isLoaded();
+    const canPlay = loaded || this.audioMode === "preview";
+
+    samplettePlay?.classList.toggle(
+      "is-active",
+      this.playing && !this.recording
+    );
+    samplettePlay?.setAttribute(
+      "aria-pressed",
+      this.playing && !this.recording ? "true" : "false"
+    );
+    if (samplettePlay) {
+      samplettePlay.disabled = !canPlay || this.fetching || this.recording;
+    }
+
+    if (sampletteFetch) {
+      sampletteFetch.disabled = !hasSample || busy || loaded;
+      sampletteFetch.classList.toggle("is-ready", loaded);
+      sampletteFetch.textContent = loaded
+        ? "Fetched"
+        : this.fetching
+          ? "Fetching…"
+          : "Fetch";
+    }
+
     sampletteRecord?.classList.toggle("is-recording", this.recording);
     sampletteRecord?.setAttribute(
       "aria-pressed",
       this.recording ? "true" : "false"
     );
-    sampletteRecord &&
-      (sampletteRecord.disabled = !this.sample || this.loading);
-    sampletteRandom &&
-      (sampletteRandom.disabled = this.loading || this.recording);
+    if (sampletteRecord) {
+      sampletteRecord.disabled =
+        (!loaded && !this.recording) || this.loading || this.fetching;
+    }
+
+    if (sampletteRandom) {
+      sampletteRandom.disabled =
+        this.loading || this.fetching || this.recording;
+    }
+
     sampletteFiltersBtn?.classList.toggle("is-active", this.filtersOpen);
     sampletteFiltersBtn?.setAttribute(
       "aria-pressed",
@@ -657,6 +822,9 @@ export const Samplette = {
   },
 
   startWave() {
+    if (!sampletteAudio) {
+      return;
+    }
     Sampler.connectElement(sampletteAudio);
     this.syncMonitor();
     if (!this.waveRaf) {
@@ -740,104 +908,47 @@ export const Samplette = {
     return "";
   },
 
-  ytEmbedUrl(videoId, { start = 0, autoplay = false, mute = false } = {}) {
-    const params = new URLSearchParams({
-      rel: "0",
-      modestbranding: "1",
-      controls: "1",
-      enablejsapi: "1",
-      playsinline: "1",
-      origin: "https://samplette.io",
-      autoplay: autoplay ? "1" : "0",
-      mute: mute ? "1" : "0",
+  async resolveAudioSrc(sample) {
+    return window.daw.samplette.audioUrl(sample.youtubeId);
+  },
+
+  waitForAudioEvent(type, timeoutMs = 20000) {
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (fn) => (event) => {
+        if (done) {
+          return;
+        }
+        done = true;
+        sampletteAudio.removeEventListener(type, onOk);
+        sampletteAudio.removeEventListener("error", onErr);
+        clearTimeout(timer);
+        fn(event);
+      };
+      const onOk = finish(() => resolve());
+      const onErr = finish(() => reject(new Error("Samplette audio failed")));
+      const timer = setTimeout(
+        finish(() => reject(new Error("Samplette audio timed out"))),
+        timeoutMs
+      );
+      sampletteAudio.addEventListener(type, onOk);
+      sampletteAudio.addEventListener("error", onErr);
     });
-    if (start > 0) {
-      params.set("start", String(Math.floor(start)));
-    }
-    return `https://www.youtube-nocookie.com/embed/${videoId}?${params}`;
-  },
-
-  loadYt(videoId, options = {}) {
-    if (!sampletteFrame || !videoId) {
-      return;
-    }
-    const next = this.ytEmbedUrl(videoId, options);
-    sampletteFrame.src = next;
-    sampletteFrame.dataset.videoId = videoId;
-    sampletteFrame.hidden = false;
-  },
-
-  freezeYtAt(seconds) {
-    if (!this.sample?.youtubeId) {
-      return;
-    }
-    const start = Math.max(0, Math.floor(Number(seconds) || 0));
-    this.ytCurrentTime = start;
-    // Reload paused + muted so YouTube audio cannot keep playing under fetch.
-    this.loadYt(this.sample.youtubeId, {
-      start,
-      autoplay: false,
-      mute: true,
-    });
-  },
-
-  ytCommand(func, args = []) {
-    if (!sampletteFrame?.contentWindow || !this.sample?.youtubeId) {
-      return;
-    }
-    sampletteFrame.contentWindow.postMessage(
-      JSON.stringify({ event: "command", func, args }),
-      this.ytOrigin
-    );
-  },
-
-  ytListen() {
-    if (!sampletteFrame?.contentWindow) {
-      return;
-    }
-    sampletteFrame.contentWindow.postMessage(
-      JSON.stringify({ event: "listening", id: "samplette" }),
-      this.ytOrigin
-    );
-    this.ytCommand("addEventListener", ["onStateChange"]);
-    this.ytCommand("addEventListener", ["onVideoProgress"]);
-  },
-
-  startYtTimePoll() {
-    this.stopYtTimePoll();
-    this.ytTimePoll = setInterval(() => {
-      if (this.recording || !this.sample?.youtubeId) {
-        return;
-      }
-      this.ytCommand("getCurrentTime");
-    }, 250);
-  },
-
-  stopYtTimePoll() {
-    if (this.ytTimePoll != null) {
-      clearInterval(this.ytTimePoll);
-      this.ytTimePoll = null;
-    }
-  },
-
-  async captureYtTime() {
-    this.ytCommand("getCurrentTime");
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    return Math.max(0, Number(this.ytCurrentTime) || 0);
   },
 
   async seekAudioTo(time) {
     const target = Math.max(0, Number(time) || 0);
-    if (target <= 0) {
+    if (!sampletteAudio) {
       return;
     }
     if (sampletteAudio.readyState < 1) {
-      await new Promise((resolve) => {
-        sampletteAudio.addEventListener("loadedmetadata", resolve, {
-          once: true,
-        });
-        setTimeout(resolve, 1000);
-      });
+      await Promise.race([
+        this.waitForAudioEvent("loadedmetadata", 8000).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 800)),
+      ]);
+    }
+    if (Math.abs((sampletteAudio.currentTime || 0) - target) < 0.05) {
+      return;
     }
     await new Promise((resolve) => {
       let done = false;
@@ -856,8 +967,124 @@ export const Samplette = {
         finish();
         return;
       }
-      setTimeout(finish, 1000);
+      setTimeout(finish, 1200);
     });
+    this.syncTransportUi();
+  },
+
+  startTransportTick() {
+    this.stopTransportTick();
+    const tick = () => {
+      if (
+        !this.scrubbing &&
+        (this.isLoaded() || this.audioMode === "preview")
+      ) {
+        this.syncTransportUi();
+      }
+      this.transportRaf = requestAnimationFrame(tick);
+    };
+    this.transportRaf = requestAnimationFrame(tick);
+  },
+
+  stopTransportTick() {
+    if (this.transportRaf != null) {
+      cancelAnimationFrame(this.transportRaf);
+      this.transportRaf = null;
+    }
+  },
+
+  ytEmbedUrl(videoId, { start = 0, autoplay = false, mute = false } = {}) {
+    const origin =
+      window.location.origin && window.location.origin !== "null"
+        ? window.location.origin
+        : "https://samplette.io";
+    const params = new URLSearchParams({
+      rel: "0",
+      modestbranding: "1",
+      controls: "0",
+      enablejsapi: "1",
+      playsinline: "1",
+      origin,
+      autoplay: autoplay ? "1" : "0",
+      mute: mute ? "1" : "0",
+    });
+    if (start > 0) {
+      params.set("start", String(Math.floor(start)));
+    }
+    return `https://www.youtube-nocookie.com/embed/${videoId}?${params}`;
+  },
+
+  loadYt(videoId, options = {}) {
+    if (!sampletteFrame || !videoId) {
+      return;
+    }
+    this.ytDuration =
+      this.normalizeDuration(this.sample?.duration) ||
+      this.normalizeDuration(this.ytDuration);
+    sampletteFrame.src = this.ytEmbedUrl(videoId, options);
+    sampletteFrame.dataset.videoId = videoId;
+    sampletteFrame.hidden = false;
+    this.startTransportTick();
+  },
+
+  ytCommand(func, args = []) {
+    if (!sampletteFrame?.contentWindow || !this.sample?.youtubeId) {
+      return;
+    }
+    if (func === "getDuration" || func === "getCurrentTime") {
+      this.ytPendingGetter = func;
+    }
+    sampletteFrame.contentWindow.postMessage(
+      JSON.stringify({ event: "command", func, args }),
+      this.ytOrigin
+    );
+  },
+
+  ytListen() {
+    if (!sampletteFrame?.contentWindow) {
+      return;
+    }
+    sampletteFrame.contentWindow.postMessage(
+      JSON.stringify({ event: "listening", id: "samplette" }),
+      this.ytOrigin
+    );
+    this.ytCommand("addEventListener", ["onStateChange"]);
+    this.ytCommand("addEventListener", ["onVideoProgress"]);
+    this.ytCommand("getDuration");
+    this.applyPreviewVolume();
+  },
+
+  startYtTimePoll() {
+    this.stopYtTimePoll();
+    this.ytTimePoll = setInterval(() => {
+      if (this.recording || this.isLoaded() || !this.sample?.youtubeId) {
+        return;
+      }
+      this.ytCommand("getCurrentTime");
+      if (!(this.ytDuration > 0)) {
+        this.ytCommand("getDuration");
+      }
+    }, 250);
+  },
+
+  stopYtTimePoll() {
+    if (this.ytTimePoll != null) {
+      clearInterval(this.ytTimePoll);
+      this.ytTimePoll = null;
+    }
+  },
+
+  applyPreviewVolume() {
+    if (this.isLoaded() || !sampletteVolume) {
+      return;
+    }
+    const volume = Math.round((Number(sampletteVolume.value) || 0) * 100);
+    this.ytCommand("setVolume", [volume]);
+    if (volume <= 0) {
+      this.ytCommand("mute");
+    } else {
+      this.ytCommand("unMute");
+    }
   },
 
   onYtMessage(event) {
@@ -875,7 +1102,7 @@ export const Samplette = {
         return;
       }
     }
-    if (!data || typeof data !== "object") {
+    if (!data || typeof data !== "object" || this.isLoaded()) {
       return;
     }
     if (data.event === "onReady" || data.event === "initialDelivery") {
@@ -883,47 +1110,211 @@ export const Samplette = {
       this.startYtTimePoll();
       return;
     }
-    if (data.event === "infoDelivery" && data.info) {
+    if (data.event === "infoDelivery" && data.info != null) {
+      if (typeof data.info === "number") {
+        if (this.ytPendingGetter === "getDuration") {
+          this.ytDuration = data.info;
+          this.ytPendingGetter = null;
+        } else {
+          this.ytCurrentTime = data.info;
+          if (this.ytPendingGetter === "getCurrentTime") {
+            this.ytPendingGetter = null;
+          }
+        }
+        if (!this.scrubbing) {
+          this.syncTransportUi();
+        }
+        return;
+      }
       if (typeof data.info.currentTime === "number") {
         this.ytCurrentTime = data.info.currentTime;
+        if (!this.scrubbing) {
+          this.syncTransportUi();
+        }
+      }
+      if (typeof data.info.duration === "number" && data.info.duration > 0) {
+        this.ytDuration = data.info.duration;
+        this.syncTransportUi();
       }
       if (typeof data.info.playerState === "number" && !this.recording) {
         this.playing = data.info.playerState === 1;
+        samplettePlay?.classList.toggle("is-active", this.playing);
       }
       return;
     }
     if (data.event === "onVideoProgress" && typeof data.info === "number") {
       this.ytCurrentTime = data.info;
+      if (!this.scrubbing) {
+        this.syncTransportUi();
+      }
       return;
     }
     if (data.event === "onStateChange" && !this.recording) {
       const state =
         typeof data.info === "number" ? data.info : data.info?.playerState;
       this.playing = state === 1;
+      samplettePlay?.classList.toggle("is-active", this.playing);
+      if (!(this.ytDuration > 0)) {
+        this.ytCommand("getDuration");
+      }
     }
   },
 
-  async resolveAudioSrc(sample) {
-    return window.daw.samplette.audioUrl(sample.youtubeId);
+  async attachStream(src, { videoId, mode, autoplay = false } = {}) {
+    sampletteAudio.src = src;
+    sampletteAudio.dataset.videoId = videoId || "";
+    sampletteAudio.load();
+    await this.waitForAudioEvent("canplay");
+    this.audioMode = mode;
+    this.startTransportTick();
+    this.syncUi();
+    if (autoplay) {
+      await this.play();
+    }
+  },
+
+  async fetchBlob(url, onProgress) {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Fetch failed (${response.status})`);
+    }
+    const total = Number(response.headers.get("content-length")) || 0;
+    if (!response.body || !total) {
+      onProgress?.(-1);
+      const blob = await response.blob();
+      onProgress?.(1);
+      return blob;
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let received = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      chunks.push(value);
+      received += value.byteLength;
+      onProgress?.(received / total);
+    }
+    return new Blob(chunks, {
+      type: response.headers.get("content-type") || "audio/mpeg",
+    });
+  },
+
+  async fetchAudio() {
+    if (!this.sample?.youtubeId || this.fetching || this.recording) {
+      return;
+    }
+    if (this.isLoaded()) {
+      return;
+    }
+    const resumeAt = Math.max(0, Number(this.ytCurrentTime) || 0);
+    const wasPlaying = this.playing;
+    this.fetching = true;
+    this.playing = false;
+    this.ytCommand("pauseVideo");
+    this.stopYtTimePoll();
+    sampletteAudio?.pause();
+    this.stopWave();
+    this.setFetchProgress(-1);
+    this.setStatus(`Fetching · ${this.sampleLabel()}`);
+    this.syncUi();
+    try {
+      Nts.stopRadio();
+      const streamUrl = await this.resolveAudioSrc(this.sample);
+      this.streamUrl = streamUrl;
+      const blob = await this.fetchBlob(streamUrl, (ratio) => {
+        this.setFetchProgress(ratio);
+      });
+      if (this.blobUrl) {
+        URL.revokeObjectURL(this.blobUrl);
+      }
+      this.blobUrl = URL.createObjectURL(blob);
+      if (sampletteFrame) {
+        sampletteFrame.removeAttribute("src");
+        sampletteFrame.dataset.videoId = "";
+        sampletteFrame.hidden = true;
+      }
+      this.stopYtTimePoll();
+      await this.attachStream(this.blobUrl, {
+        videoId: this.sample.youtubeId,
+        mode: "loaded",
+        autoplay: false,
+      });
+      await this.seekAudioTo(resumeAt);
+      this.fetching = false;
+      this.setFetchProgress(null);
+      this.setStatus(`Ready · ${this.sampleLabel()}`);
+      this.syncUi();
+      if (wasPlaying) {
+        await this.play();
+      }
+    } catch (error) {
+      this.fetching = false;
+      this.setFetchProgress(null);
+      this.audioMode = "preview";
+      this.setStatus(error.message || "Fetch failed");
+      this.syncUi();
+      if (this.sample?.youtubeId) {
+        this.loadYt(this.sample.youtubeId, {
+          start: resumeAt,
+          autoplay: false,
+          mute: false,
+        });
+      }
+    }
   },
 
   async play() {
-    if (!this.sample?.youtubeId || this.recording) {
+    if (this.recording || this.fetching) {
       return;
     }
     Nts.stopRadio();
-    this.ytCommand("playVideo");
-    this.playing = true;
+    if (this.isLoaded()) {
+      try {
+        Sampler.connectElement(sampletteAudio);
+        await sampletteAudio.play();
+        this.playing = true;
+        this.startWave();
+        this.startTransportTick();
+        this.syncUi();
+      } catch (error) {
+        this.playing = false;
+        this.setStatus(error.message || "Playback failed");
+        this.syncUi();
+      }
+      return;
+    }
+    if (this.audioMode === "preview" && this.sample?.youtubeId) {
+      this.ytCommand("playVideo");
+      this.playing = true;
+      this.syncUi();
+    }
   },
 
   stopPlayback() {
-    if (this.recording) {
-      sampletteAudio.pause();
+    if (this.isLoaded()) {
+      sampletteAudio?.pause();
       this.stopWave();
+      this.syncTransportUi();
     } else {
       this.ytCommand("pauseVideo");
     }
     this.playing = false;
+    this.syncUi();
+  },
+
+  async togglePlay() {
+    if (this.recording) {
+      await this.toggleRecord();
+      return;
+    }
+    if (this.playing) {
+      this.stopPlayback();
+      return;
+    }
+    await this.play();
   },
 
   async pause() {
@@ -931,6 +1322,41 @@ export const Samplette = {
       await this.stopRecord();
     }
     this.stopPlayback();
+  },
+
+  scrubToRatio(ratio) {
+    const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
+    let { duration } = this.currentPlayback();
+    if (!(duration > 0) && this.audioMode === "preview") {
+      this.ytCommand("getDuration");
+      duration =
+        this.normalizeDuration(this.ytDuration) ||
+        this.normalizeDuration(this.sample?.duration);
+    }
+    if (!(duration > 0)) {
+      return;
+    }
+    const next = clamped * duration;
+    if (this.isLoaded() && sampletteAudio) {
+      try {
+        sampletteAudio.currentTime = next;
+      } catch {
+        // Ignore seek errors while buffering.
+      }
+    } else if (this.audioMode === "preview") {
+      this.ytCurrentTime = next;
+      // YouTube iframe API: seekTo(seconds, allowSeekAhead)
+      this.ytCommand("seekTo", [next, true]);
+      if (this.playing) {
+        this.ytCommand("playVideo");
+      }
+    }
+    if (samplettePos) {
+      samplettePos.textContent = `${formatSeconds(next)} / ${formatSeconds(duration)}`;
+    }
+    if (sampletteTime && !this.recording) {
+      sampletteTime.textContent = formatSeconds(next);
+    }
   },
 
   waitUntilPlaying() {
@@ -960,15 +1386,12 @@ export const Samplette = {
       const elapsed = (performance.now() - this.recordStartedAt) / 1000;
       const resumeAt = Math.max(0, (this.recordStartAt || 0) + elapsed);
       await this.stopRecord();
-      sampletteAudio.pause();
-      this.stopWave();
-      this.ytCurrentTime = resumeAt;
-      this.playing = true;
-      this.loadYt(this.sample.youtubeId, {
-        start: resumeAt,
-        autoplay: true,
-        mute: false,
-      });
+      try {
+        await this.seekAudioTo(resumeAt);
+      } catch {
+        // Keep going.
+      }
+      this.playing = false;
       this.syncUi();
       return;
     }
@@ -984,43 +1407,20 @@ export const Samplette = {
       this.setStatus("Random a track first");
       return;
     }
+    if (!this.isLoaded()) {
+      this.setStatus("Fetch the track before recording");
+      return;
+    }
 
-    // Use last polled time, then freeze YouTube immediately so nothing keeps playing.
-    const startAt = Math.max(0, Number(this.ytCurrentTime) || 0);
-    this.freezeYtAt(startAt);
+    const startAt = Math.max(0, Number(sampletteAudio.currentTime) || 0);
     this.playing = false;
-
-    this.loading = true;
+    sampletteAudio.pause();
     this.setStatus(
-      startAt > 0
-        ? `Fetching audio from ${formatSeconds(startAt)}…`
-        : "Fetching audio…"
+      startAt > 0 ? `Recording from ${formatSeconds(startAt)}…` : "Recording…"
     );
     this.syncUi();
     try {
-      const src = await this.resolveAudioSrc(this.sample);
-      sampletteAudio.src = src;
-      sampletteAudio.dataset.videoId = this.sample.youtubeId;
-      await new Promise((resolve, reject) => {
-        const onReady = () => {
-          cleanup();
-          resolve();
-        };
-        const onError = () => {
-          cleanup();
-          reject(new Error("Samplette audio failed"));
-        };
-        const cleanup = () => {
-          sampletteAudio.removeEventListener("canplay", onReady);
-          sampletteAudio.removeEventListener("error", onError);
-        };
-        sampletteAudio.addEventListener("canplay", onReady, { once: true });
-        sampletteAudio.addEventListener("error", onError, { once: true });
-        sampletteAudio.load();
-      });
       await this.seekAudioTo(startAt);
-
-      // Start capture and playback together once audio is ready at the right spot.
       Sampler.beginCapture();
       this.startWave();
       const stream = sampletteAudio.captureStream();
@@ -1045,31 +1445,24 @@ export const Samplette = {
       await sampletteAudio.play();
       await this.waitUntilPlaying();
     } catch (error) {
-      this.loading = false;
       this.recording = false;
+      this.playing = false;
       this.stopWave();
       if (this.recorder && this.recorder.state !== "inactive") {
         this.recorder.stop();
       }
       this.recorder = null;
-      this.loadYt(this.sample.youtubeId, {
-        start: startAt,
-        autoplay: true,
-        mute: false,
-      });
-      this.playing = true;
       this.setStatus(error.message || "Could not start recording");
       this.syncUi();
       return;
     }
 
-    this.loading = false;
     this.recording = true;
     this.playing = true;
     this.recordStartedAt = performance.now();
     this.recordStartAt = startAt;
-    this.ytCurrentTime = startAt;
     this.startRecordClock();
+    this.startTransportTick();
     this.setStatus(`Recording · ${this.sampleLabel()}`);
     this.syncUi();
   },
@@ -1162,11 +1555,7 @@ export const Samplette = {
     const filters = this.currentFilters();
     const summary = this.filterSummary(filters);
     await this.stopRecord();
-    sampletteAudio.pause();
-    sampletteAudio.removeAttribute("src");
-    sampletteAudio.dataset.videoId = "";
-    this.stopWave();
-    this.stopYtTimePoll();
+    this.clearAudio();
     Nts.stopRadio();
     this.filtersOpen = false;
     this.loading = true;
@@ -1183,7 +1572,10 @@ export const Samplette = {
       this.rememberSample(sample);
       this.loading = false;
       this.filtersOpen = false;
+      this.audioMode = "preview";
       this.playing = true;
+      this.ytCurrentTime = 0;
+      this.ytDuration = Number(sample.duration) || 0;
       this.setStatus(
         summary ? `${this.sampleLabel()} · ${summary}` : this.sampleLabel()
       );
@@ -1199,6 +1591,8 @@ export const Samplette = {
 
 export function bindSamplette() {
   sampletteRandom?.addEventListener("click", () => Samplette.random());
+  samplettePlay?.addEventListener("click", () => Samplette.togglePlay());
+  sampletteFetch?.addEventListener("click", () => Samplette.fetchAudio());
   sampletteRecord?.addEventListener("click", () => Samplette.toggleRecord());
   sampletteFiltersBtn?.addEventListener("click", () =>
     Samplette.toggleFilters()
@@ -1240,17 +1634,71 @@ export function bindSamplette() {
     input?.addEventListener("change", () => Samplette.syncUi());
     input?.addEventListener("input", () => Samplette.syncUi());
   }
+
+  sampletteScrub?.addEventListener("pointerdown", () => {
+    Samplette.scrubbing = true;
+    if (
+      Samplette.audioMode === "preview" &&
+      !(Samplette.currentPlayback().duration > 0)
+    ) {
+      Samplette.ytCommand("getDuration");
+    }
+  });
+  sampletteScrub?.addEventListener("input", () => {
+    Samplette.scrubbing = true;
+    const ratio = Number(sampletteScrub.value) / 1000;
+    Samplette.scrubToRatio(ratio);
+  });
+  const endScrub = () => {
+    if (!Samplette.scrubbing) {
+      return;
+    }
+    const ratio = Number(sampletteScrub.value) / 1000;
+    Samplette.scrubToRatio(ratio);
+    Samplette.scrubbing = false;
+    Samplette.syncTransportUi();
+  };
+  sampletteScrub?.addEventListener("pointerup", endScrub);
+  sampletteScrub?.addEventListener("pointercancel", endScrub);
+  sampletteScrub?.addEventListener("change", endScrub);
+  window.addEventListener("pointerup", () => {
+    if (Samplette.scrubbing) {
+      endScrub();
+    }
+  });
+
+  sampletteVolume?.addEventListener("input", () => {
+    const value = Number(sampletteVolume.value) || 0;
+    if (sampletteAudio) {
+      sampletteAudio.volume = value;
+    }
+    Samplette.applyPreviewVolume();
+  });
+  if (sampletteAudio && sampletteVolume) {
+    sampletteAudio.volume = Number(sampletteVolume.value) || 1;
+  }
+
   sampletteAudio?.addEventListener("ended", () => {
-    if (!Samplette.recording) {
+    if (Samplette.recording) {
+      Samplette.stopRecord();
       return;
     }
     Samplette.playing = false;
     Samplette.stopWave();
     Samplette.syncUi();
   });
-  sampletteFrame?.addEventListener("load", () => {
-    Samplette.ytListen();
-    Samplette.startYtTimePoll();
+  sampletteAudio?.addEventListener("play", () => {
+    if (!Samplette.recording) {
+      Samplette.playing = true;
+      Samplette.syncUi();
+    }
+  });
+  sampletteAudio?.addEventListener("pause", () => {
+    if (!Samplette.recording && !Samplette.scrubbing) {
+      Samplette.playing = false;
+      Samplette.stopWave();
+      Samplette.syncUi();
+    }
   });
   sampletteHistory?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-history-id]");
@@ -1258,6 +1706,10 @@ export function bindSamplette() {
       return;
     }
     Samplette.openHistory(button.dataset.historyId);
+  });
+  sampletteFrame?.addEventListener("load", () => {
+    Samplette.ytListen();
+    Samplette.startYtTimePoll();
   });
   window.addEventListener("message", (event) => Samplette.onYtMessage(event));
   Samplette.syncUi();

@@ -337,6 +337,37 @@
                 </div>
                 <div class="nts-controls">
                   <button
+                    id="samplettePlay"
+                    type="button"
+                    aria-label="Play Samplette"
+                    aria-pressed="false"
+                    disabled
+                  >
+                    <svg
+                      class="icon-play"
+                      viewBox="0 0 16 16"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 2.5v11l10-5.5z" />
+                    </svg>
+                    <svg
+                      class="icon-pause"
+                      viewBox="0 0 16 16"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="2.5" width="3.5" height="11" rx="0.5" />
+                      <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.5" />
+                    </svg>
+                  </button>
+                  <button
+                    id="sampletteFetch"
+                    type="button"
+                    aria-label="Fetch Samplette audio"
+                    disabled
+                  >
+                    Fetch
+                  </button>
+                  <button
                     id="sampletteRecord"
                     type="button"
                     class="nts-record"
@@ -348,6 +379,12 @@
                       <circle cx="8" cy="8" r="5" />
                     </svg>
                   </button>
+                </div>
+                <div class="samplette-fetch-bar" id="sampletteFetchBar" hidden>
+                  <div
+                    class="samplette-fetch-fill"
+                    id="sampletteFetchFill"
+                  ></div>
                 </div>
               </div>
               <p class="nts-show" id="sampletteStatus">
@@ -482,16 +519,10 @@
             </div>
             <div class="samplette-body">
               <div class="nts-stage samplette-stage" id="sampletteStage">
-                <img
-                  id="sampletteThumb"
-                  class="samplette-thumb"
-                  alt=""
-                  hidden
-                />
                 <iframe
                   id="sampletteFrame"
                   class="samplette-frame"
-                  title="Samplette YouTube"
+                  title="Samplette preview"
                   referrerpolicy="strict-origin-when-cross-origin"
                   allow="
                     accelerometer;
@@ -505,6 +536,34 @@
                   hidden
                 ></iframe>
                 <canvas id="sampletteWaveform"></canvas>
+                <div class="samplette-transport" id="sampletteTransport" hidden>
+                  <input
+                    id="sampletteScrub"
+                    class="samplette-scrub"
+                    type="range"
+                    min="0"
+                    max="1000"
+                    value="0"
+                    step="1"
+                    aria-label="Scrub Samplette audio"
+                    disabled
+                  />
+                  <div class="samplette-transport-row">
+                    <span id="samplettePos">0:00</span>
+                    <label class="samplette-volume">
+                      <span>Vol</span>
+                      <input
+                        id="sampletteVolume"
+                        type="range"
+                        min="0"
+                        max="1"
+                        value="1"
+                        step="0.01"
+                        aria-label="Samplette volume"
+                      />
+                    </label>
+                  </div>
+                </div>
                 <p class="nts-idle" id="sampletteIdle">
                   Pick filters, then Random
                 </p>

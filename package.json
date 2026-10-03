@@ -6,6 +6,7 @@
   "scripts": {
     "start": "electron .",
     "format": "prettier --write .",
+    "pretty": "prettier --write .",
     "dist": "electron-builder --mac dmg"
   },
   "build": {
