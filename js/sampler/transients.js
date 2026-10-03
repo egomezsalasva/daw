@@ -189,6 +189,12 @@ export const transientsApi = {
     if (status) {
       if (!this.buffer) {
         status.textContent = "";
+      } else if (this.batchOpen) {
+        const count = this.batchStarts.length;
+        status.textContent =
+          count === 0
+            ? "Batch open — right-click slices to add"
+            : `Batch ${count} · press a key to assign`;
       } else {
         const count = Math.max(1, this.transients.length);
         const label = count === 1 ? "1 slice" : `${count} slices`;

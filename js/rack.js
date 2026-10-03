@@ -121,6 +121,15 @@ export function bindRack() {
     Sampler.togglePitchKeys();
     Rack.applyHeight();
   });
+  document.getElementById("batchToggle")?.addEventListener("click", () => {
+    Sampler.toggleBatchPanel();
+  });
+  document.getElementById("batchClose")?.addEventListener("click", () => {
+    Sampler.closeBatchPanel();
+  });
+  document.getElementById("batchClear")?.addEventListener("click", () => {
+    Sampler.clearBatchStarts();
+  });
   document
     .getElementById("sliceSensitivity")
     .addEventListener("input", (event) => {

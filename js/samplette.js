@@ -19,6 +19,7 @@ const sampletteThumb = document.getElementById("sampletteThumb");
 const sampletteFrame = document.getElementById("sampletteFrame");
 const sampletteFilterPanel = document.getElementById("sampletteFilterPanel");
 const sampletteMeta = document.getElementById("sampletteMeta");
+const sampletteHistory = document.getElementById("sampletteHistory");
 const sampletteGenre = document.getElementById("sampletteGenre");
 const sampletteGenreSelected = document.getElementById(
   "sampletteGenreSelected"
@@ -151,6 +152,7 @@ export const Samplette = {
   recordTimer: null,
   waveRaf: null,
   recentIds: [],
+  history: [],
   lovs: null,
   ytCurrentTime: 0,
   ytOrigin: "https://www.youtube-nocookie.com",
@@ -334,6 +336,7 @@ export const Samplette = {
     sampletteMeta.toggleAttribute("hidden", !show);
     if (!show || !this.sample) {
       sampletteMeta.innerHTML = "";
+      this.syncHistory();
       return;
     }
     const s = this.sample;
@@ -363,6 +366,60 @@ export const Samplette = {
       .filter(Boolean)
       .join("");
     sampletteMeta.innerHTML = `${coverHtml}<div class="samplette-meta-body">${bodyHtml}</div>`;
+    this.syncHistory();
+  },
+
+  syncHistory() {
+    if (!sampletteHistory) {
+      return;
+    }
+    const show = !this.filtersOpen && this.history.length > 0;
+    sampletteHistory.toggleAttribute("hidden", !show);
+    if (!show) {
+      sampletteHistory.innerHTML = "";
+      return;
+    }
+    const currentId = this.sample?.id;
+    const items = this.history
+      .map((entry) => {
+        const title = this.escapeHtml(entry.title || "Untitled");
+        const sub = this.escapeHtml(
+          entry.artist || entry.channel || entry.release || ""
+        );
+        const current = entry.id === currentId ? " is-current" : "";
+        return `<button type="button" class="samplette-history-item${current}" data-history-id="${this.escapeHtml(String(entry.id))}" title="${title}">
+          <span class="samplette-history-item-title">${title}</span>
+          ${sub ? `<span class="samplette-history-item-sub">${sub}</span>` : ""}
+        </button>`;
+      })
+      .join("");
+    sampletteHistory.innerHTML = `<div class="samplette-history-title">History</div>${items}`;
+  },
+
+  async openHistory(id) {
+    const entry = this.history.find((row) => String(row.id) === String(id));
+    if (!entry?.youtubeId || this.loading || this.recording) {
+      return;
+    }
+    if (this.sample?.id === entry.id) {
+      return;
+    }
+    await this.stopRecord();
+    sampletteAudio.pause();
+    sampletteAudio.removeAttribute("src");
+    sampletteAudio.dataset.videoId = "";
+    this.stopWave();
+    this.stopYtTimePoll();
+    Nts.stopRadio();
+    this.filtersOpen = false;
+    this.sample = entry;
+    this.ytCurrentTime = 0;
+    this.playing = true;
+    if (sampletteFrame) {
+      sampletteFrame.dataset.videoId = "";
+    }
+    this.setStatus(this.sampleLabel());
+    this.syncUi();
   },
 
   syncMonitor() {
@@ -1091,6 +1148,10 @@ export const Samplette = {
       sample.id,
       ...this.recentIds.filter((id) => id !== sample.id),
     ].slice(0, 64);
+    this.history = [
+      sample,
+      ...this.history.filter((entry) => entry.id !== sample.id),
+    ].slice(0, 40);
   },
 
   async random() {
@@ -1190,6 +1251,13 @@ export function bindSamplette() {
   sampletteFrame?.addEventListener("load", () => {
     Samplette.ytListen();
     Samplette.startYtTimePoll();
+  });
+  sampletteHistory?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-history-id]");
+    if (!button) {
+      return;
+    }
+    Samplette.openHistory(button.dataset.historyId);
   });
   window.addEventListener("message", (event) => Samplette.onYtMessage(event));
   Samplette.syncUi();

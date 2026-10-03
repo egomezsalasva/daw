@@ -106,6 +106,13 @@ export const playbackApi = {
       pitch.classList.toggle("is-active", this.pitchOpen);
       pitch.setAttribute("aria-pressed", this.pitchOpen ? "true" : "false");
     }
+    if (!hasSample && (this.batchOpen || this.batchStarts.length)) {
+      this.batchOpen = false;
+      this.batchStarts = [];
+      this.batchLetter = null;
+      this.batchMidi = null;
+    }
+    this.syncBatchUi?.();
     const keys = document.getElementById("pitchKeys");
     if (keys) {
       keys.classList.toggle("is-open", this.pitchOpen && hasSample);
@@ -145,12 +152,12 @@ export const playbackApi = {
     }
     const buffer = item.buffer;
     const rate = buffer.sampleRate;
-    let start = Math.floor(Number(binding.start) || 0);
-    let end = Math.floor(Number(binding.end) || 0);
+    let start = Math.floor(this.pickBatchStart(binding));
+    const resolved = this.rangeForItem(item, start);
+    start = resolved?.start ?? start;
+    let end = resolved?.end ?? Math.floor(Number(binding.end) || 0);
     if (end <= start) {
-      const range = this.rangeForItem(item, start);
-      start = range.start;
-      end = range.end;
+      end = buffer.length;
     }
     start = Math.max(0, Math.min(start, buffer.length - 1));
     end = Math.max(start + 1, Math.min(end, buffer.length));
@@ -256,6 +263,9 @@ export const playbackApi = {
     this.syncPitchKeys();
     this.syncLetterKeys();
     this.syncMidiKeys?.();
+    if (this.batchOpen) {
+      this.syncBatchUi?.();
+    }
     this.tickPlayhead();
     this.draw();
   },
@@ -293,6 +303,9 @@ export const playbackApi = {
     this.syncPitchKeys();
     this.syncLetterKeys();
     this.syncMidiKeys?.();
+    if (this.batchOpen) {
+      this.syncBatchUi?.();
+    }
     this.draw();
   },
 };

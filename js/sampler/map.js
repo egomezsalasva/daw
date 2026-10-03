@@ -6,12 +6,39 @@ import { readReverbMap } from "./reverb-map.js";
 
 export const mapApi = {
   exportMap() {
+    const chunkBatches = {};
+    const midiBatches = {};
+    const takeId = Library.selectedId;
+    if (takeId) {
+      Object.entries(Pack.keys).forEach(([letter, binding]) => {
+        if (
+          binding.takeId === String(takeId) &&
+          binding.random &&
+          Array.isArray(binding.starts) &&
+          binding.starts.length > 1
+        ) {
+          chunkBatches[letter] = binding.starts.slice();
+        }
+      });
+      Object.entries(Pack.midi || {}).forEach(([note, binding]) => {
+        if (
+          binding.takeId === String(takeId) &&
+          binding.random &&
+          Array.isArray(binding.starts) &&
+          binding.starts.length > 1
+        ) {
+          midiBatches[note] = binding.starts.slice();
+        }
+      });
+    }
     return {
       transientStep: this.transientStep,
       manualTransients: this.manualTransients.slice(),
       suppressedTransients: this.suppressedTransients.slice(),
       chunkKeys: { ...this.chunkKeys },
       chunkMidi: { ...this.chunkMidi },
+      chunkBatches,
+      midiBatches,
       sliceReverb: { ...this.sliceReverb },
       sliceFilter: { ...this.sliceFilter },
       pitchKeys: Object.fromEntries(

@@ -139,6 +139,15 @@ export function bindSampler() {
     Sampler.addTransientAt(waveRatio(event.clientX));
   });
 
+  waveformCanvas.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    window.clearTimeout(waveUi.clickTimer);
+    const range = Sampler.sliceAtClientX(event.clientX);
+    if (range) {
+      Sampler.showSliceMenu(event, range.start);
+    }
+  });
+
   samplerDrop.addEventListener(
     "wheel",
     (event) => {

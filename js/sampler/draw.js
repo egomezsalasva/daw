@@ -125,7 +125,11 @@ export const drawApi = {
         this.playBinding.takeId === Library.selectedId &&
         (this.playBinding.start === origin ||
           this.playBinding.start === range.start);
-      if (selected === range.start) {
+      const inBatch = this.batchStarts.includes(range.start);
+      if (inBatch) {
+        waveformCtx.fillStyle = "rgba(120, 168, 220, 0.22)";
+        waveformCtx.fillRect(x, 0, chunkWidth, height);
+      } else if (selected === range.start) {
         waveformCtx.fillStyle = "rgba(232, 210, 120, 0.2)";
         waveformCtx.fillRect(x, 0, chunkWidth, height);
       }

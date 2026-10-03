@@ -70,9 +70,9 @@ export const keysApi = {
       return;
     }
     this.selectedTransient = null;
+    this.selectedPitch = null;
     this.selectedChunk =
       this.selectedChunk === range.start ? null : range.start;
-    this.selectedPitch = null;
     this.syncSlices();
     this.syncPitchKeys();
     this.draw();
@@ -127,6 +127,10 @@ export const keysApi = {
           start: binding.start,
           semitone: binding.semitone,
         };
+      } else if (binding.random && Array.isArray(binding.starts)) {
+        binding.starts.forEach((start) => {
+          this.chunkKeys[Number(start)] = letter;
+        });
       } else {
         this.chunkKeys[binding.start] = letter;
       }
@@ -141,6 +145,10 @@ export const keysApi = {
           start: binding.start,
           semitone: binding.semitone,
         };
+      } else if (binding.random && Array.isArray(binding.starts)) {
+        binding.starts.forEach((start) => {
+          this.chunkMidi[Number(start)] = n;
+        });
       } else {
         this.chunkMidi[binding.start] = n;
       }
@@ -159,20 +167,30 @@ export const keysApi = {
     if (!this.buffer) {
       return;
     }
-    this.selectedChunk = binding.start;
+    const start = this.pickBatchStart(binding);
+    this.selectedChunk = start;
     this.selectedPitch = null;
     this.syncSlices();
     this.syncPitchKeys();
-    this.playSlice(
-      binding.start,
-      binding.semitone || 0,
-      Boolean(binding.pitched)
-    );
+    this.playSlice(start, binding.semitone || 0, Boolean(binding.pitched));
+    if (this.batchOpen) {
+      this.syncBatchUi?.();
+    }
   },
   handleLetter(letter, repeat) {
     // Browser key-repeat must not retrigger an assigned slice.
     if (repeat) {
       return;
+    }
+    if (this.batchOpen && this.batchStarts.length >= 2) {
+      const existing = Pack.get(letter);
+      if (existing?.random && this.batchMatchesBinding?.(existing)) {
+        this.recallLetter(existing);
+        return;
+      }
+      if (this.tryAssignBatchLetter?.(letter)) {
+        return;
+      }
     }
     const binding = Pack.get(letter);
     if (binding) {
@@ -192,6 +210,7 @@ export const keysApi = {
     if (!this.buffer) {
       return;
     }
+
     const range =
       this.selectedChunk === null
         ? null
@@ -251,6 +270,16 @@ export const keysApi = {
     if (!Number.isFinite(n)) {
       return;
     }
+    if (this.batchOpen && this.batchStarts.length >= 2) {
+      const existing = Pack.getMidi(n);
+      if (existing?.random && this.batchMatchesBinding?.(existing)) {
+        this.recallLetter(existing);
+        return;
+      }
+      if (this.tryAssignBatchMidi?.(n)) {
+        return;
+      }
+    }
     const binding = Pack.getMidi(n);
     if (binding) {
       this.recallLetter(binding);
@@ -271,6 +300,7 @@ export const keysApi = {
     if (!this.buffer) {
       return;
     }
+
     const range =
       this.selectedChunk === null
         ? null
@@ -349,7 +379,12 @@ export const keysApi = {
       if (takeId) {
         const key = Pack.letterFor(takeId, sample, 0, false);
         if (key) {
-          delete Pack.keys[key];
+          const binding = Pack.keys[key];
+          if (binding?.random && Array.isArray(binding.starts)) {
+            Pack.dropStart(takeId, sample);
+          } else {
+            delete Pack.keys[key];
+          }
         }
       }
       delete this.chunkKeys[sample];
@@ -360,7 +395,12 @@ export const keysApi = {
       if (takeId) {
         const note = Pack.midiFor(takeId, sample, 0, false);
         if (note != null) {
-          delete Pack.midi[String(note)];
+          const binding = Pack.midi[String(note)];
+          if (binding?.random && Array.isArray(binding.starts)) {
+            Pack.dropStart(takeId, sample);
+          } else {
+            delete Pack.midi[String(note)];
+          }
         }
       }
       delete this.chunkMidi[sample];
@@ -565,9 +605,11 @@ export const keysApi = {
         this.playing &&
         this.playBinding &&
         this.playBinding.takeId === binding.takeId &&
-        this.playBinding.start === binding.start &&
         this.playBinding.semitone === binding.semitone &&
-        Boolean(this.playBinding.pitched) === Boolean(binding.pitched);
+        Boolean(this.playBinding.pitched) === Boolean(binding.pitched) &&
+        (binding.random && Array.isArray(binding.starts)
+          ? binding.starts.map(Number).includes(Number(this.playBinding.start))
+          : this.playBinding.start === binding.start);
       button.classList.toggle("is-playing", Boolean(playing));
       button.textContent = letter.toUpperCase();
       const item = Library.items.find((entry) => entry.id === binding.takeId);
@@ -575,7 +617,9 @@ export const keysApi = {
         binding.semitone > 0 ? `+${binding.semitone}` : `${binding.semitone}`;
       button.title = binding.pitched
         ? `${letter.toUpperCase()} · ${item?.name || "clip"} · ${interval}`
-        : `${letter.toUpperCase()} · ${item?.name || "clip"}`;
+        : binding.random
+          ? `${letter.toUpperCase()} · ${item?.name || "clip"} · random batch`
+          : `${letter.toUpperCase()} · ${item?.name || "clip"}`;
       button.addEventListener("mousedown", (event) => event.preventDefault());
       button.addEventListener("click", () => this.recallLetter(binding));
       root.append(button);
@@ -604,9 +648,11 @@ export const keysApi = {
         this.playing &&
         this.playBinding &&
         this.playBinding.takeId === binding.takeId &&
-        this.playBinding.start === binding.start &&
         this.playBinding.semitone === binding.semitone &&
-        Boolean(this.playBinding.pitched) === Boolean(binding.pitched);
+        Boolean(this.playBinding.pitched) === Boolean(binding.pitched) &&
+        (binding.random && Array.isArray(binding.starts)
+          ? binding.starts.map(Number).includes(Number(this.playBinding.start))
+          : this.playBinding.start === binding.start);
       button.classList.toggle("is-playing", Boolean(playing));
       button.textContent = midiNoteName(note);
       const item = Library.items.find((entry) => entry.id === binding.takeId);
@@ -614,7 +660,9 @@ export const keysApi = {
         binding.semitone > 0 ? `+${binding.semitone}` : `${binding.semitone}`;
       button.title = binding.pitched
         ? `${midiNoteName(note)} · ${item?.name || "clip"} · ${interval}`
-        : `${midiNoteName(note)} · ${item?.name || "clip"}`;
+        : binding.random
+          ? `${midiNoteName(note)} · ${item?.name || "clip"} · random batch`
+          : `${midiNoteName(note)} · ${item?.name || "clip"}`;
       button.addEventListener("mousedown", (event) => event.preventDefault());
       button.addEventListener("click", () => this.recallLetter(binding));
       root.append(button);

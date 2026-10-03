@@ -399,6 +399,16 @@
               >
                 C
               </button>
+              <button
+                id="batchToggle"
+                type="button"
+                aria-label="Open batch panel"
+                aria-pressed="false"
+                title="Open batch — right-click slices to add"
+                disabled
+              >
+                Batch
+              </button>
             </div>
             <div class="pack-actions">
               <button id="packSave" type="button">Save</button>
@@ -749,6 +759,12 @@
                 aria-label="Track metadata"
                 hidden
               ></aside>
+              <aside
+                class="samplette-history"
+                id="sampletteHistory"
+                aria-label="Play history"
+                hidden
+              ></aside>
             </div>
           </div>
         </div>
@@ -763,6 +779,25 @@
             <div class="sampler-drop" id="samplerDrop">
               <canvas id="waveform"></canvas>
               <div class="chunk-buttons" id="chunkButtons"></div>
+              <div class="batch-panel" id="batchPanel" hidden>
+                <div class="batch-panel-head">
+                  <span class="batch-panel-title">Batch</span>
+                  <span
+                    class="batch-key-label"
+                    id="batchKeyLabel"
+                    hidden
+                  ></span>
+                  <div class="batch-panel-actions">
+                    <button id="batchClear" type="button">Clear</button>
+                    <button id="batchClose" type="button">Back</button>
+                  </div>
+                </div>
+                <div class="batch-grid" id="batchGrid"></div>
+                <p class="batch-hint" id="batchHint">
+                  Go Back, right-click slices on the waveform, then open Batch
+                  again
+                </p>
+              </div>
               <p class="sampler-hint" id="samplerHint">Drop an audio file</p>
             </div>
             <aside class="sampler-fx" aria-label="Sampler controls">

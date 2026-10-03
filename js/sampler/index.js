@@ -1,4 +1,5 @@
 import { Sampler } from "./core.js";
+import { batchApi } from "./batch.js";
 import { contextApi } from "./context.js";
 import { drawApi } from "./draw.js";
 import { filterApi } from "./filter.js";
@@ -20,6 +21,7 @@ Object.assign(
   transientsApi,
   drawApi,
   keysApi,
+  batchApi,
   playbackApi,
   reverbApi
 );

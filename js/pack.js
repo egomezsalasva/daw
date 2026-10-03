@@ -22,28 +22,40 @@ export const Pack = {
   },
 
   letterFor(takeId, start, semitone, pitched) {
+    const sample = Number(start);
     return (
       Object.keys(this.keys).find((letter) => {
         const binding = this.keys[letter];
-        return (
-          binding.takeId === String(takeId) &&
-          binding.start === start &&
-          binding.semitone === semitone &&
-          Boolean(binding.pitched) === Boolean(pitched)
-        );
+        if (
+          binding.takeId !== String(takeId) ||
+          binding.semitone !== semitone ||
+          Boolean(binding.pitched) !== Boolean(pitched)
+        ) {
+          return false;
+        }
+        if (binding.random && Array.isArray(binding.starts)) {
+          return binding.starts.map(Number).includes(sample);
+        }
+        return binding.start === sample;
       }) || null
     );
   },
 
   midiFor(takeId, start, semitone, pitched) {
+    const sample = Number(start);
     const found = Object.keys(this.midi).find((note) => {
       const binding = this.midi[note];
-      return (
-        binding.takeId === String(takeId) &&
-        binding.start === start &&
-        binding.semitone === semitone &&
-        Boolean(binding.pitched) === Boolean(pitched)
-      );
+      if (
+        binding.takeId !== String(takeId) ||
+        binding.semitone !== semitone ||
+        Boolean(binding.pitched) !== Boolean(pitched)
+      ) {
+        return false;
+      }
+      if (binding.random && Array.isArray(binding.starts)) {
+        return binding.starts.map(Number).includes(sample);
+      }
+      return binding.start === sample;
     });
     return found == null ? null : Number(found);
   },
@@ -63,6 +75,18 @@ export const Pack = {
         shape.filterLow = filter.low;
         shape.filterHigh = filter.high;
       }
+    }
+    const starts = Array.isArray(binding.starts)
+      ? [
+          ...new Set(
+            binding.starts.map(Number).filter((value) => Number.isFinite(value))
+          ),
+        ].sort((left, right) => left - right)
+      : [];
+    if (binding.random && starts.length > 1) {
+      shape.random = true;
+      shape.starts = starts;
+      shape.start = starts[0];
     }
     return shape;
   },
@@ -97,12 +121,76 @@ export const Pack = {
       : Sampler.sliceRanges();
     const endOf = (start) =>
       ranges.find((range) => range.start === start)?.end ?? start;
-    Object.entries(map?.chunkKeys || {}).forEach(([start, letter]) => {
+
+    const batchStarts = new Set();
+    Object.entries(map?.chunkBatches || {}).forEach(([letter, starts]) => {
       const key = String(letter || "").toLowerCase();
-      if (!key || key.length !== 1 || this.keys[key]) {
+      const list = Array.isArray(starts)
+        ? [
+            ...new Set(
+              starts.map(Number).filter((value) => Number.isFinite(value))
+            ),
+          ].sort((left, right) => left - right)
+        : [];
+      if (!key || key.length !== 1 || list.length < 2 || this.keys[key]) {
         return;
       }
+      list.forEach((sample) => batchStarts.add(sample));
+      this.keys[key] = this.attachFilter(
+        {
+          takeId: String(takeId),
+          start: list[0],
+          end: endOf(list[0]),
+          starts: list,
+          random: true,
+          semitone: 0,
+          pitched: false,
+          reverb: clampReverb(map?.sliceReverb?.[list[0]]),
+        },
+        map,
+        list[0]
+      );
+    });
+    Object.entries(map?.midiBatches || {}).forEach(([note, starts]) => {
+      const key = String(Number(note));
+      const list = Array.isArray(starts)
+        ? [
+            ...new Set(
+              starts.map(Number).filter((value) => Number.isFinite(value))
+            ),
+          ].sort((left, right) => left - right)
+        : [];
+      if (!Number.isFinite(Number(note)) || list.length < 2 || this.midi[key]) {
+        return;
+      }
+      list.forEach((sample) => batchStarts.add(sample));
+      this.midi[key] = this.attachFilter(
+        {
+          takeId: String(takeId),
+          start: list[0],
+          end: endOf(list[0]),
+          starts: list,
+          random: true,
+          semitone: 0,
+          pitched: false,
+          reverb: clampReverb(map?.sliceReverb?.[list[0]]),
+        },
+        map,
+        list[0]
+      );
+    });
+
+    Object.entries(map?.chunkKeys || {}).forEach(([start, letter]) => {
+      const key = String(letter || "").toLowerCase();
       const sample = Number(start);
+      if (
+        !key ||
+        key.length !== 1 ||
+        this.keys[key] ||
+        batchStarts.has(sample)
+      ) {
+        return;
+      }
       this.keys[key] = this.attachFilter(
         {
           takeId: String(takeId),
@@ -137,10 +225,14 @@ export const Pack = {
     });
     Object.entries(map?.chunkMidi || {}).forEach(([start, note]) => {
       const key = String(Number(note));
-      if (!Number.isFinite(Number(note)) || this.midi[key]) {
+      const sample = Number(start);
+      if (
+        !Number.isFinite(Number(note)) ||
+        this.midi[key] ||
+        batchStarts.has(sample)
+      ) {
         return;
       }
-      const sample = Number(start);
       this.midi[key] = this.attachFilter(
         {
           takeId: String(takeId),
@@ -242,14 +334,52 @@ export const Pack = {
     let changed = false;
     Object.keys(this.keys).forEach((letter) => {
       const binding = this.keys[letter];
-      if (binding.takeId === id && binding.start === sample) {
+      if (binding.takeId !== id) {
+        return;
+      }
+      if (binding.random && Array.isArray(binding.starts)) {
+        const next = binding.starts
+          .map(Number)
+          .filter((value) => value !== sample);
+        if (next.length === binding.starts.length) {
+          return;
+        }
+        changed = true;
+        if (next.length > 1) {
+          binding.starts = next;
+          binding.start = next[0];
+        } else {
+          delete this.keys[letter];
+        }
+        return;
+      }
+      if (binding.start === sample) {
         delete this.keys[letter];
         changed = true;
       }
     });
     Object.keys(this.midi).forEach((note) => {
       const binding = this.midi[note];
-      if (binding.takeId === id && binding.start === sample) {
+      if (binding.takeId !== id) {
+        return;
+      }
+      if (binding.random && Array.isArray(binding.starts)) {
+        const next = binding.starts
+          .map(Number)
+          .filter((value) => value !== sample);
+        if (next.length === binding.starts.length) {
+          return;
+        }
+        changed = true;
+        if (next.length > 1) {
+          binding.starts = next;
+          binding.start = next[0];
+        } else {
+          delete this.midi[note];
+        }
+        return;
+      }
+      if (binding.start === sample) {
         delete this.midi[note];
         changed = true;
       }
@@ -283,6 +413,8 @@ export const Pack = {
         takeId: String(binding.takeId),
         start: Number(binding.start),
         end: Number(binding.end),
+        starts: binding.starts,
+        random: Boolean(binding.random),
         semitone: Number(binding.semitone) || 0,
         pitched: Boolean(binding.pitched) || Number(binding.semitone) !== 0,
         reverb: clampReverb(binding.reverb),
@@ -299,6 +431,8 @@ export const Pack = {
         takeId: String(binding.takeId),
         start: Number(binding.start),
         end: Number(binding.end),
+        starts: binding.starts,
+        random: Boolean(binding.random),
         semitone: Number(binding.semitone) || 0,
         pitched: Boolean(binding.pitched) || Number(binding.semitone) !== 0,
         reverb: clampReverb(binding.reverb),
