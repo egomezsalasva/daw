@@ -23,6 +23,9 @@ const sampletteWaveCtx = sampletteWaveform?.getContext("2d");
 const sampletteFrame = document.getElementById("sampletteFrame");
 const sampletteTransport = document.getElementById("sampletteTransport");
 const sampletteScrub = document.getElementById("sampletteScrub");
+const sampletteScrubDownloaded = document.getElementById(
+  "sampletteScrubDownloaded"
+);
 const sampletteScrubAvailable = document.getElementById(
   "sampletteScrubAvailable"
 );
@@ -166,8 +169,10 @@ export const Samplette = {
   playFromAt: 0,
   /** User hit Play while fetch still running / wants continue across chunks. */
   pendingPlay: false,
-  /** Bytes in the blob currently on <audio>. */
+  /** Bytes in the blob currently on <audio> (playable while fetching). */
   attachedBytes: 0,
+  /** Content-Length / estimated total for the in-flight download. */
+  downloadTotalBytes: 0,
   /** Newest download snapshot (for grow-when-paused). */
   latestPartial: null,
   attachLock: false,
@@ -660,14 +665,46 @@ export const Samplette = {
     return this.loadedMediaEnd();
   },
 
+  /** Estimated total bytes for the in-flight download. */
+  downloadTotalEstimate() {
+    if (this.downloadTotalBytes > 0) {
+      return this.downloadTotalBytes;
+    }
+    if (this.latestPartial?.size > 0 && this.downloadRatio > 0.01) {
+      return this.latestPartial.size / this.downloadRatio;
+    }
+    return 0;
+  },
+
+  /**
+   * Playable fraction of the file while fetching.
+   * Uses attached bytes (what's on <audio>), not download % and not
+   * media.duration (partial m4a often reports the full song length).
+   */
   bufferedRatio() {
-    if (this.fetching) {
+    if (!this.fetching || !(this.attachedBytes > 0)) {
+      return 0;
+    }
+    const total = this.downloadTotalEstimate();
+    if (!(total > 0)) {
+      return 0;
+    }
+    return Math.max(0, Math.min(1, this.attachedBytes / total));
+  },
+
+  /** Downloaded fraction while fetching (may be ahead of playable). */
+  downloadedRatio() {
+    if (!this.fetching) {
+      return 0;
+    }
+    if (this.downloadRatio > 0) {
       return Math.max(0, Math.min(1, this.downloadRatio));
     }
-    if (this.isLoaded()) {
-      return 1;
+    const total = this.downloadTotalEstimate();
+    if (total > 0 && this.latestPartial?.size > 0) {
+      return Math.max(0, Math.min(1, this.latestPartial.size / total));
     }
-    return this.audioMode === "preview" ? 1 : 0;
+    return 0;
   },
 
   canUseLoadedAudio() {
@@ -695,13 +732,34 @@ export const Samplette = {
   },
 
   syncBufferedUi() {
-    const ratio = this.bufferedRatio();
-    const pct = `${(ratio * 100).toFixed(2)}%`;
-    if (sampletteScrubAvailable) {
-      sampletteScrubAvailable.style.width = pct;
+    const show = this.fetching;
+    const playable = show ? this.bufferedRatio() : 0;
+    const downloaded = show ? this.downloadedRatio() : 0;
+    // Green never exceeds white.
+    const playablePct = `${(Math.min(playable, downloaded) * 100).toFixed(2)}%`;
+    const downloadedPct = `${(downloaded * 100).toFixed(2)}%`;
+    if (sampletteScrubDownloaded) {
+      sampletteScrubDownloaded.style.width = downloadedPct;
+      sampletteScrubDownloaded.hidden = !show || downloaded <= 0;
+      sampletteScrubDownloaded.classList.toggle(
+        "is-active",
+        show && downloaded > 0
+      );
     }
-    sampletteScrub?.style.setProperty("--buffered", pct);
-    sampletteScrub?.classList.toggle("is-partial", this.fetching);
+    if (sampletteScrubAvailable) {
+      sampletteScrubAvailable.style.width = playablePct;
+      sampletteScrubAvailable.hidden = !show || playable <= 0;
+      sampletteScrubAvailable.classList.toggle(
+        "is-active",
+        show && playable > 0
+      );
+    }
+    sampletteScrub?.style.setProperty("--buffered", playablePct);
+    sampletteScrub?.style.setProperty("--downloaded", downloadedPct);
+    sampletteScrub?.classList.toggle("is-partial", show);
+    sampletteScrub
+      ?.closest(".samplette-scrub-wrap")
+      ?.classList.toggle("is-fetching", show);
     if (this.fetching) {
       this.setFetchProgress(this.downloadRatio > 0 ? this.downloadRatio : -1);
       const n = Math.round(Math.max(0, this.downloadRatio) * 100);
@@ -710,8 +768,6 @@ export const Samplette = {
           ? `Fetching · ${n}% · play when ready…`
           : `Fetching · ${n}% · ${this.sampleLabel()}`
       );
-    } else if (this.isLoaded()) {
-      this.setFetchProgress(null);
     } else {
       this.setFetchProgress(null);
     }
@@ -744,6 +800,7 @@ export const Samplette = {
     }
     this.fetching = false;
     this.downloadRatio = 1;
+    this.downloadTotalBytes = 0;
     this.pendingPlay = false;
     this.latestPartial = null;
     this.attachedBytes = 0;
@@ -776,6 +833,7 @@ export const Samplette = {
     this.pendingPlay = false;
     this.playFromAt = 0;
     this.attachedBytes = 0;
+    this.downloadTotalBytes = 0;
     this.latestPartial = null;
     this.scrubbing = false;
     this.downloadRatio = 1;
@@ -1616,9 +1674,9 @@ export const Samplette = {
     const total = Number(response.headers.get("content-length")) || 0;
     const mime = response.headers.get("content-type") || "audio/mpeg";
     if (!response.body) {
-      onProgress?.(-1);
+      onProgress?.(-1, 0);
       const blob = await response.blob();
-      onProgress?.(1);
+      onProgress?.(1, blob.size || total);
       await onChunk?.(blob);
       return blob;
     }
@@ -1665,14 +1723,14 @@ export const Samplette = {
       chunks.push(value);
       received += value.byteLength;
       if (total > 0) {
-        onProgress?.(Math.min(0.99, received / total));
+        onProgress?.(Math.min(0.99, received / total), total);
       } else {
         softTotal = Math.max(softTotal, received * 1.35, 512 * 1024);
-        onProgress?.(Math.min(0.95, received / softTotal));
+        onProgress?.(Math.min(0.95, received / softTotal), softTotal);
       }
       emitChunk();
     }
-    onProgress?.(1);
+    onProgress?.(1, total > 0 ? total : received);
     return new Blob(chunks, { type: mime });
   },
 
@@ -1714,6 +1772,7 @@ export const Samplette = {
     this.downloadAbort = controller;
     this.fetching = true;
     this.downloadRatio = 0;
+    this.downloadTotalBytes = 0;
     this.pendingPlay = false;
     this.playFromAt = scrubAt;
     this.playing = false;
@@ -1743,12 +1802,15 @@ export const Samplette = {
 
       const blob = await this.fetchBlob(streamUrl, {
         signal: controller.signal,
-        onProgress: (ratio) => {
+        onProgress: (ratio, totalBytes = 0) => {
           if (token !== this.downloadToken) {
             return;
           }
           if (ratio >= 0) {
             this.downloadRatio = ratio;
+          }
+          if (totalBytes > 0) {
+            this.downloadTotalBytes = totalBytes;
           }
           this.syncBufferedUi();
           if (sampletteFetch) {
