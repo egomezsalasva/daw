@@ -62,6 +62,8 @@ const sampletteKey = document.getElementById("sampletteKey");
 const sampletteKeySelected = document.getElementById("sampletteKeySelected");
 const sampletteKeySearch = document.getElementById("sampletteKeySearch");
 const sampletteExcludeKey = document.getElementById("sampletteExcludeKey");
+const sampletteMatchKey = document.getElementById("sampletteMatchKey");
+const sampletteMatchBpm = document.getElementById("sampletteMatchBpm");
 const sampletteMinBpm = document.getElementById("sampletteMinBpm");
 const sampletteMaxBpm = document.getElementById("sampletteMaxBpm");
 const sampletteMinYear = document.getElementById("sampletteMinYear");
@@ -227,6 +229,8 @@ export const Samplette = {
       "exclude-keywords": false,
       "exclude-country": Boolean(sampletteExcludeCountry?.checked),
       "exclude-key": Boolean(sampletteExcludeKey?.checked),
+      "match-key": sampletteMatchKey?.value || "",
+      "match-bpm": parseOptionalNumber(sampletteMatchBpm),
       topic: false,
       keywords: [],
     };
@@ -256,6 +260,14 @@ export const Samplette = {
       });
       parts.push(
         `${filters["exclude-key"] ? "not " : ""}${keyLabels.join(", ")}`
+      );
+    }
+    if (filters["match-key"] && filters["match-bpm"] != null) {
+      const entry = this.lovs?.keys?.find(
+        (row) => row.id === filters["match-key"]
+      );
+      parts.push(
+        `match ${(entry?.label || filters["match-key"]).toLowerCase()} @ ${filters["match-bpm"]} BPM`
       );
     }
     if (filters["min-bpm"] != null || filters["max-bpm"] != null) {
@@ -1084,7 +1096,8 @@ export const Samplette = {
         (filters.keys?.length || 0) +
         (filters["min-bpm"] != null || filters["max-bpm"] != null ? 1 : 0) +
         (filters["min-year"] != null || filters["max-year"] != null ? 1 : 0) +
-        (filters["min-views"] != null || filters["max-views"] != null ? 1 : 0);
+        (filters["min-views"] != null || filters["max-views"] != null ? 1 : 0) +
+        (filters["match-key"] && filters["match-bpm"] != null ? 1 : 0);
       sampletteFiltersBtn.textContent =
         count > 0 ? `Filters (${count})` : "Filters";
     }
@@ -1132,6 +1145,7 @@ export const Samplette = {
     for (const input of [
       sampletteMinBpm,
       sampletteMaxBpm,
+      sampletteMatchBpm,
       sampletteMinYear,
       sampletteMaxYear,
       sampletteMinViews,
@@ -1144,6 +1158,9 @@ export const Samplette = {
       if (input) {
         input.value = "";
       }
+    }
+    if (sampletteMatchKey) {
+      sampletteMatchKey.value = "";
     }
     for (const toggle of [
       sampletteStrictGenre,
@@ -1213,6 +1230,11 @@ export const Samplette = {
         this.syncKeySelected()
       );
       this.syncKeySelected();
+      fillSelect(
+        sampletteMatchKey,
+        [{ id: "", label: "Select key…" }, ...(this.lovs.keys || [])],
+        { valueKey: "id", labelKey: "label" }
+      );
     } catch (error) {
       this.setStatus(error.message || "Could not load filters");
     }
@@ -2294,6 +2316,16 @@ export const Samplette = {
       return;
     }
     const filters = this.currentFilters();
+    if (filters["match-key"] || filters["match-bpm"] != null) {
+      if (!filters["match-key"]) {
+        this.setStatus("Match needs a key");
+        return;
+      }
+      if (!(filters["match-bpm"] > 0)) {
+        this.setStatus("Match needs your session tempo");
+        return;
+      }
+    }
     const summary = this.filterSummary(filters);
     await this.stopRecord();
     this.clearAudio();
@@ -2371,6 +2403,8 @@ export function bindSamplette() {
     sampletteExcludeStyle,
     sampletteExcludeCountry,
     sampletteExcludeKey,
+    sampletteMatchKey,
+    sampletteMatchBpm,
   ]) {
     input?.addEventListener("change", () => Samplette.syncUi());
     input?.addEventListener("input", () => Samplette.syncUi());

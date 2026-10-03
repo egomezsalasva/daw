@@ -2006,6 +2006,54 @@ body.is-resizing-audio-column .audio-folder-row {
   accent-color: #c45a4c;
 }
 
+.samplette-filter-match {
+  gap: 12px;
+  padding: 4px 2px;
+  justify-content: flex-start;
+}
+
+.samplette-match-help {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #888;
+}
+
+.samplette-match-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: #aaa;
+}
+
+.samplette-match-field select,
+.samplette-match-field input {
+  width: 100%;
+  max-width: 220px;
+  height: 28px;
+  min-height: 28px;
+  flex: 0 0 auto;
+  padding: 0 8px;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  background: #1c1c1c;
+  color: #eee;
+  font: inherit;
+  font-size: 12px;
+}
+
+.samplette-match-field input {
+  font-variant-numeric: tabular-nums;
+}
+
+.samplette-match-field select:focus,
+.samplette-match-field input:focus {
+  outline: none;
+  border-color: #5a5a5a;
+}
+
 .samplette-check-list {
   display: flex;
   flex-direction: column;

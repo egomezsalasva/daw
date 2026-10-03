@@ -655,6 +655,14 @@
                     <button
                       type="button"
                       class="samplette-filter-cat"
+                      data-filter-cat="match"
+                      aria-selected="false"
+                    >
+                      Match
+                    </button>
+                    <button
+                      type="button"
+                      class="samplette-filter-cat"
                       data-filter-cat="range"
                       aria-selected="false"
                     >
@@ -794,6 +802,34 @@
                         id="sampletteKeySelected"
                         aria-label="Selected keys"
                       ></div>
+                    </div>
+                    <div
+                      class="samplette-filter-pane samplette-filter-match"
+                      data-filter-pane="match"
+                      hidden
+                    >
+                      <p class="samplette-match-help">
+                        Find tracks that become this key at your session tempo
+                        (rate-match). Other filters still apply.
+                      </p>
+                      <label class="samplette-match-field">
+                        Key
+                        <select id="sampletteMatchKey" aria-label="Match key">
+                          <option value="">Select key…</option>
+                        </select>
+                      </label>
+                      <label class="samplette-match-field">
+                        Tempo
+                        <input
+                          id="sampletteMatchBpm"
+                          type="number"
+                          min="40"
+                          max="300"
+                          step="1"
+                          placeholder="e.g. 120"
+                          aria-label="Match tempo BPM"
+                        />
+                      </label>
                     </div>
                     <div
                       class="samplette-filter-pane samplette-filter-ranges"
