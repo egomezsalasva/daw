@@ -1058,9 +1058,9 @@ export const Library = {
       const next = this.items[0];
       if (next) {
         this.select(next.id);
-        return;
+      } else {
+        Sampler.clear("Drop an audio file");
       }
-      Sampler.clear("Drop an audio file");
     }
     this.render();
   },
@@ -1370,13 +1370,13 @@ export const Library = {
       const next = this.items[0];
       if (next) {
         this.select(next.id);
-        return;
+      } else {
+        this.selectedId = null;
+        this.selectedIds = [];
+        this.selectedFolderIds = [];
+        this.selectionAnchor = null;
+        Sampler.clear("Drop an audio file");
       }
-      this.selectedId = null;
-      this.selectedIds = [];
-      this.selectedFolderIds = [];
-      this.selectionAnchor = null;
-      Sampler.clear("Drop an audio file");
     } else if (this.selectedId && !this.selectedIds.includes(this.selectedId)) {
       this.selectedIds = this.selectedId ? [this.selectedId] : [];
     }

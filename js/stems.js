@@ -50,7 +50,7 @@ async function placeStems(stems, source) {
   const sourceName = source?.name || "Take";
   const parentId = source?.folderId ?? null;
   const folder = Library.addFolder({
-    name: `${sourceName} - split`,
+    name: sourceName,
     parentId,
   });
   if (!folder) {
@@ -84,20 +84,17 @@ async function placeStems(stems, source) {
       focusId = item.id;
     }
   }
-  // Add last so unshift puts "full" at the top of the folder.
-  if (source?.buffer) {
-    const full = Library.add({
-      buffer: source.buffer,
-      name: `${sourceName} - full`,
-      peaks: source.peaks ? source.peaks.slice() : null,
-      duration: source.duration || source.buffer.duration,
-      folderId: folder.id,
-      meta: source.meta
-        ? { ...source.meta, title: `${sourceName} - full` }
-        : { title: `${sourceName} - full`, source: "stems" },
-      recordedAt: source.recordedAt,
-    });
-    focusId = full.id;
+  // Move the original take into the folder (same name, no duplicate).
+  if (source?.id) {
+    Library.moveToFolder(source.id, folder.id, { silent: true });
+    const index = Library.items.findIndex(
+      (entry) => entry.id === String(source.id)
+    );
+    if (index > 0) {
+      const [row] = Library.items.splice(index, 1);
+      Library.items.unshift(row);
+    }
+    focusId = String(source.id);
   }
   Library.revealFolder(folder.id);
   if (focusId) {

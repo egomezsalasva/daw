@@ -156,9 +156,9 @@ export const Song = {
     if (this.name === name) {
       this.name = "";
     }
-    if (document.getElementById("songLoadModal")?.open) {
-      this.openLoader();
-    }
+    // Always rebuild the list (delete confirm can leave the loader modal
+    // without an open refresh otherwise).
+    await this.openLoader();
   },
 
   async apply(data) {
