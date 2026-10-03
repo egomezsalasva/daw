@@ -221,7 +221,64 @@ export const Library = {
     this.selectedId = takeId;
     this.selectedIds = [takeId];
     this.selectionAnchorId = takeId;
-    this.render();
+    this.paintSelection();
+  },
+
+  pathEquals(next) {
+    return (
+      next.length === this.path.length &&
+      next.every((id, index) => id === this.path[index])
+    );
+  },
+
+  paintSelection() {
+    if (!audioColumns) {
+      return;
+    }
+    const selected = new Set(this.selectedIds.map(String));
+    if (this.selectedId != null) {
+      selected.add(String(this.selectedId));
+    }
+    audioColumns.querySelectorAll(".audio-item").forEach((row) => {
+      row.classList.toggle(
+        "is-selected",
+        selected.has(String(row.dataset.takeId))
+      );
+    });
+  },
+
+  captureScroll() {
+    if (!audioColumns) {
+      return null;
+    }
+    const lists = [...audioColumns.querySelectorAll(".audio-column")].map(
+      (column) => {
+        const list = column.querySelector(".audio-column-list");
+        return {
+          key: column.dataset.folderId ?? "",
+          scrollTop: list?.scrollTop || 0,
+        };
+      }
+    );
+    return {
+      lists,
+      columnsScrollLeft: audioColumns.scrollLeft || 0,
+    };
+  },
+
+  restoreScroll(state) {
+    if (!state || !audioColumns) {
+      return;
+    }
+    audioColumns.querySelectorAll(".audio-column").forEach((column) => {
+      const key = column.dataset.folderId ?? "";
+      const saved = state.lists.find((entry) => entry.key === key);
+      const list = column.querySelector(".audio-column-list");
+      if (list && saved) {
+        list.scrollTop = saved.scrollTop;
+      }
+    });
+    audioColumns.scrollLeft = state.columnsScrollLeft;
   },
 
   itemsForColumn(columnIndex) {
@@ -237,7 +294,9 @@ export const Library = {
 
   selectItem(item, columnIndex, { shiftKey = false } = {}) {
     const takeId = String(item.id);
-    this.path = this.path.slice(0, columnIndex);
+    const nextPath = this.path.slice(0, columnIndex);
+    const pathChanged = !this.pathEquals(nextPath);
+    this.path = nextPath;
     const list = this.itemsForColumn(columnIndex);
     const inColumn = (id) =>
       list.some((entry) => String(entry.id) === String(id));
@@ -263,14 +322,22 @@ export const Library = {
       if (!this.selectionAnchorId || !inColumn(this.selectionAnchorId)) {
         this.selectionAnchorId = next[0];
       }
-      this.render();
+      if (pathChanged) {
+        this.render();
+      } else {
+        this.paintSelection();
+      }
       return;
     }
 
     this.selectedId = takeId;
     this.selectedIds = [takeId];
     this.selectionAnchorId = takeId;
-    this.render();
+    if (pathChanged) {
+      this.render();
+    } else {
+      this.paintSelection();
+    }
   },
 
   loadIntoSampler(id) {
@@ -279,7 +346,7 @@ export const Library = {
       return;
     }
     if (this.selectedId === item.id && Sampler.buffer === item.buffer) {
-      this.render();
+      this.paintSelection();
       return;
     }
     this.stash();
@@ -294,7 +361,7 @@ export const Library = {
     Sampler.preferSample = true;
     samplerTime.textContent = formatSeconds(item.duration);
     Sampler.showRecorded();
-    this.render();
+    this.paintSelection();
   },
 
   openInSampler(id) {
@@ -1020,11 +1087,13 @@ export const Library = {
     if (!audioColumns || !audioEmpty) {
       return;
     }
+    const scroll = this.captureScroll();
     this.sanitizeTree();
     audioColumns.replaceChildren();
 
     if (this.query) {
       this.renderSearch();
+      this.restoreScroll(scroll);
       return;
     }
 
@@ -1038,6 +1107,7 @@ export const Library = {
         this.makeColumn(folderId, index + 1, this.path[index + 1] || null)
       );
     });
+    this.restoreScroll(scroll);
   },
 };
 
