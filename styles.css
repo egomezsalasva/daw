@@ -1469,26 +1469,28 @@ body.is-resizing-audio-column .audio-folder-row {
   border-color: #3a3a3a;
 }
 
-.samplette-history-item-title {
+.samplette-history-item-title,
+.samplette-history-item-sub {
   display: block;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
+  overflow: hidden;
+}
+
+.samplette-history-item-title {
   font-size: 12px;
   line-height: 1.3;
   color: #eee;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .samplette-history-item-sub {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
   font-size: 10px;
   line-height: 1.3;
   color: #777;
 }
 
+.samplette-history-item-title-text,
 .samplette-history-item-sub-text {
   display: block;
   overflow: hidden;
@@ -1496,22 +1498,12 @@ body.is-resizing-audio-column .audio-folder-row {
   white-space: nowrap;
 }
 
+.samplette-history-item-title.is-sliding .samplette-history-item-title-text,
 .samplette-history-item-sub.is-sliding .samplette-history-item-sub-text {
+  display: inline-block;
+  max-width: none;
+  overflow: visible;
   text-overflow: clip;
-  animation: samplette-history-slide 2.8s linear alternate infinite;
-  animation-delay: 0.12s;
-}
-
-@keyframes samplette-history-slide {
-  0%,
-  12% {
-    transform: translateX(0);
-  }
-
-  88%,
-  100% {
-    transform: translateX(var(--slide, 0px));
-  }
 }
 
 .samplette-meta-cover-link {
