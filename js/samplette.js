@@ -157,15 +157,20 @@ export const Samplette = {
   loading: false,
   fetching: false,
   endingRecord: false,
-  /** 0–1 byte download progress. 1 = file attached and ready. */
+  /** 0–1 byte download progress. 1 = file fully downloaded + attached. */
   downloadRatio: 1,
   /** @type {AbortController | null} */
   downloadAbort: null,
   downloadToken: 0,
   /** Scrub time captured at Fetch (or updated while waiting). */
   playFromAt: 0,
-  /** User hit Play while fetch still running. */
+  /** User hit Play while fetch still running / wants continue across chunks. */
   pendingPlay: false,
+  /** Bytes in the blob currently on <audio>. */
+  attachedBytes: 0,
+  /** Newest download snapshot (for grow-when-paused). */
+  latestPartial: null,
+  attachLock: false,
   /** @type {null | "preview" | "loaded"} */
   audioMode: null,
   streamUrl: null,
@@ -673,6 +678,8 @@ export const Samplette = {
     this.fetching = false;
     this.downloadRatio = 1;
     this.pendingPlay = false;
+    this.latestPartial = null;
+    this.attachedBytes = 0;
     this.setFetchProgress(null);
   },
 
@@ -701,6 +708,8 @@ export const Samplette = {
     this.playing = false;
     this.pendingPlay = false;
     this.playFromAt = 0;
+    this.attachedBytes = 0;
+    this.latestPartial = null;
     this.scrubbing = false;
     this.downloadRatio = 1;
     this.ytCurrentTime = 0;
@@ -908,9 +917,11 @@ export const Samplette = {
 
     if (sampletteFetch) {
       const pct = Math.round(Math.max(0, this.downloadRatio) * 100);
-      sampletteFetch.disabled = !hasSample || busy || loaded;
-      sampletteFetch.classList.toggle("is-ready", loaded);
-      sampletteFetch.textContent = loaded
+      const done = loaded && !this.fetching;
+      sampletteFetch.disabled =
+        !hasSample || this.loading || this.recording || done;
+      sampletteFetch.classList.toggle("is-ready", done);
+      sampletteFetch.textContent = done
         ? "Fetched"
         : this.fetching
           ? this.downloadRatio > 0
@@ -925,8 +936,9 @@ export const Samplette = {
       this.recording ? "true" : "false"
     );
     if (sampletteRecord) {
+      // Record once something is attached (even mid-download).
       sampletteRecord.disabled =
-        this.loading || this.fetching || (!streamReady && !this.recording);
+        this.loading || (!streamReady && !this.recording);
     }
 
     if (sampletteRandom) {
@@ -1440,44 +1452,96 @@ export const Samplette = {
     }
   },
 
-  async attachBlob(blob, { videoId, startAt = 0 } = {}) {
-    if (!blob) {
-      return;
+  /**
+   * Put a download snapshot on <audio>. Partial keeps fetching/% going;
+   * final clears the download UI.
+   */
+  async attachBlob(blob, { videoId, startAt = 0, final = false } = {}) {
+    if (!blob || this.attachLock) {
+      return false;
     }
-    if (this.blobUrl) {
-      URL.revokeObjectURL(this.blobUrl);
+    if (!final && blob.size <= this.attachedBytes) {
+      return false;
     }
-    this.blobUrl = URL.createObjectURL(blob);
-    sampletteAudio.src = this.blobUrl;
-    sampletteAudio.dataset.videoId = videoId || this.sample?.youtubeId || "";
-    sampletteAudio.preload = "auto";
-    sampletteAudio.load();
-    await this.waitForAudioEvent("canplay", 20000);
-    this.audioMode = "loaded";
-    this.downloadRatio = 1;
-    this.fetching = false;
-    const target = Math.max(0, Number(startAt) || 0);
-    const duration = Number(sampletteAudio.duration) || 0;
-    const seekTo =
-      duration > 0 ? Math.min(target, Math.max(0, duration - 0.05)) : target;
+    // Never remount while audio is actively playing.
+    if (!final && this.isLoaded() && sampletteAudio && !sampletteAudio.paused) {
+      this.latestPartial = blob;
+      return false;
+    }
+    this.attachLock = true;
+    const url = URL.createObjectURL(blob);
     try {
-      sampletteAudio.currentTime = seekTo > 0.05 ? seekTo : 0;
-    } catch {
-      // Ignore.
-    }
-    if (seekTo > 0.05) {
+      sampletteAudio.src = url;
+      sampletteAudio.dataset.videoId = videoId || this.sample?.youtubeId || "";
+      sampletteAudio.preload = "auto";
+      sampletteAudio.load();
+      await this.waitForAudioEvent("canplay", final ? 20000 : 4000);
+      if (this.blobUrl && this.blobUrl !== url) {
+        URL.revokeObjectURL(this.blobUrl);
+      }
+      this.blobUrl = url;
+      this.attachedBytes = blob.size;
+      this.latestPartial = blob;
+      this.audioMode = "loaded";
+      if (final) {
+        this.downloadRatio = 1;
+        this.fetching = false;
+      }
+      // Only seek into the range this snapshot can actually play.
+      const duration = Number(sampletteAudio.duration) || 0;
+      let target = Math.max(0, Number(startAt) || 0);
+      if (!(duration > 0) || target >= duration - 0.05) {
+        target = 0;
+      }
       try {
-        await this.seekAudioTo(seekTo);
+        sampletteAudio.currentTime = target;
       } catch {
         // Ignore.
       }
+      if (target > 0.05) {
+        try {
+          await this.seekAudioTo(target);
+        } catch {
+          // Ignore.
+        }
+      }
+      this.startTransportTick();
+      this.syncBufferedUi();
+      this.syncUi();
+      return true;
+    } catch {
+      URL.revokeObjectURL(url);
+      return false;
+    } finally {
+      this.attachLock = false;
     }
-    this.startTransportTick();
-    this.syncBufferedUi();
-    this.syncUi();
   },
 
-  async fetchBlob(url, { onProgress, signal } = {}) {
+  /** Attach newest bytes when idle; start play if user already pressed Play. */
+  async maybeAttachPartial(partial, videoId) {
+    if (!partial || this.recording) {
+      return false;
+    }
+    this.latestPartial = partial;
+    if (this.isLoaded() && sampletteAudio && !sampletteAudio.paused) {
+      return false;
+    }
+    // Continue from where we left off inside the growing file (bytes from 0).
+    const startAt = this.isLoaded()
+      ? Number(sampletteAudio.currentTime) || 0
+      : 0;
+    const ok = await this.attachBlob(partial, {
+      videoId,
+      startAt,
+      final: false,
+    });
+    if (ok && this.pendingPlay) {
+      await this.playLoaded(startAt);
+    }
+    return ok;
+  },
+
+  async fetchBlob(url, { onProgress, onChunk, signal } = {}) {
     const response = await fetch(url, { signal });
     if (!response.ok) {
       throw new Error(`Fetch failed (${response.status})`);
@@ -1488,13 +1552,36 @@ export const Samplette = {
       onProgress?.(-1);
       const blob = await response.blob();
       onProgress?.(1);
+      await onChunk?.(blob);
       return blob;
     }
     const reader = response.body.getReader();
     const chunks = [];
     let received = 0;
-    // If Content-Length is missing, still advance a soft % so the UI moves.
     let softTotal = 0;
+    // Try attaching as soon as a tiny header+audio slice exists.
+    let nextChunkAt = 16 * 1024;
+    let chunkPending = false;
+
+    const emitChunk = () => {
+      if (!onChunk || chunkPending || received < nextChunkAt) {
+        return;
+      }
+      chunkPending = true;
+      const snapshot = new Blob(chunks, { type: mime });
+      Promise.resolve(onChunk(snapshot))
+        .then((ok) => {
+          // Retry soon if not playable yet; otherwise grow in ~64KB steps.
+          nextChunkAt = received + (ok === false ? 16 * 1024 : 64 * 1024);
+        })
+        .catch(() => {
+          nextChunkAt = received + 16 * 1024;
+        })
+        .finally(() => {
+          chunkPending = false;
+        });
+    };
+
     while (true) {
       if (signal?.aborted) {
         try {
@@ -1516,6 +1603,7 @@ export const Samplette = {
         softTotal = Math.max(softTotal, received * 1.35, 512 * 1024);
         onProgress?.(Math.min(0.95, received / softTotal));
       }
+      emitChunk();
     }
     onProgress?.(1);
     return new Blob(chunks, { type: mime });
@@ -1548,7 +1636,7 @@ export const Samplette = {
     if (!this.sample?.youtubeId || this.recording) {
       return;
     }
-    if (this.isLoaded()) {
+    if (this.isLoaded() && !this.fetching && this.downloadRatio >= 0.995) {
       return;
     }
     const scrubAt = this.scrubSeconds();
@@ -1562,6 +1650,8 @@ export const Samplette = {
     this.pendingPlay = false;
     this.playFromAt = scrubAt;
     this.playing = false;
+    this.attachedBytes = 0;
+    this.latestPartial = null;
     this.ytCommand("pauseVideo");
     this.stopYtTimePoll();
     sampletteAudio?.pause();
@@ -1593,13 +1683,18 @@ export const Samplette = {
           if (ratio >= 0) {
             this.downloadRatio = ratio;
           }
-          // Avoid syncUi here — it would thrash the monitor/YT frame.
           this.syncBufferedUi();
           if (sampletteFetch) {
             const pct = Math.round(Math.max(0, this.downloadRatio) * 100);
             sampletteFetch.textContent =
               this.downloadRatio > 0 ? `${pct}%` : "Fetching…";
           }
+        },
+        onChunk: async (partial) => {
+          if (token !== this.downloadToken) {
+            return false;
+          }
+          return this.maybeAttachPartial(partial, videoId);
         },
       });
 
@@ -1608,16 +1703,31 @@ export const Samplette = {
       }
 
       this.downloadAbort = null;
-      await this.attachBlob(blob, {
-        videoId,
-        startAt: this.playFromAt,
-      });
+      const mediaTime = Number(sampletteAudio?.currentTime);
+      const resumeAt = this.isLoaded()
+        ? Number.isFinite(mediaTime)
+          ? mediaTime
+          : this.playFromAt
+        : this.playFromAt;
+      // Final attach — only if paused / not yet loaded (don't cut mid-play).
+      if (!this.isLoaded() || sampletteAudio.paused || this.recording) {
+        await this.attachBlob(blob, {
+          videoId,
+          startAt: resumeAt,
+          final: true,
+        });
+      } else {
+        // Playing through last partial — mark done when it ends/pauses.
+        this.latestPartial = blob;
+        this.downloadRatio = 1;
+        this.fetching = false;
+      }
       this.setFetchProgress(null);
       this.setStatus(`Ready · ${this.sampleLabel()}`);
       this.syncUi();
       if (this.pendingPlay) {
         this.pendingPlay = false;
-        await this.playLoaded(this.playFromAt);
+        await this.playLoaded(resumeAt);
       }
     } catch (error) {
       const aborted =
@@ -1659,11 +1769,14 @@ export const Samplette = {
 
   async playLoaded(seekTo) {
     if (!this.canUseLoadedAudio()) {
-      return;
+      return false;
     }
     const duration = Number(sampletteAudio.duration) || 0;
     let target = Math.max(0, Number(seekTo) || 0);
-    if (duration > 0) {
+    // Stay inside the currently attached chunk.
+    if (!(duration > 0) || target >= duration - 0.05) {
+      target = 0;
+    } else {
       target = Math.min(target, Math.max(0, duration - 0.05));
     }
     try {
@@ -1676,12 +1789,19 @@ export const Samplette = {
       this.playing = true;
       this.startWave();
       this.startTransportTick();
-      this.setStatus(`Playing · ${this.sampleLabel()}`);
+      const pct = Math.round(Math.max(0, this.downloadRatio) * 100);
+      this.setStatus(
+        this.fetching
+          ? `Playing · ${pct}% · ${this.sampleLabel()}`
+          : `Playing · ${this.sampleLabel()}`
+      );
       this.syncUi();
+      return true;
     } catch (error) {
       this.playing = false;
       this.setStatus(error.message || "Playback failed");
       this.syncUi();
+      return false;
     }
   },
 
@@ -1690,18 +1810,35 @@ export const Samplette = {
       return;
     }
     Nts.stopRadio();
+    this.pendingPlay = true;
+    samplettePlay?.classList.toggle("is-active", true);
+
+    // Force-attach whatever bytes we already have, then play that slice.
+    if (
+      this.fetching &&
+      !this.canUseLoadedAudio() &&
+      this.latestPartial &&
+      !this.attachLock
+    ) {
+      await this.maybeAttachPartial(this.latestPartial, this.sample?.youtubeId);
+    }
+
+    if (this.canUseLoadedAudio()) {
+      // Play the attached slice from the start of what's available (or resume).
+      const t = Number(sampletteAudio.currentTime) || 0;
+      const duration = Number(sampletteAudio.duration) || 0;
+      const startAt = t > 0.05 && t < duration - 0.1 ? t : 0;
+      await this.playLoaded(startAt);
+      return;
+    }
+
     if (this.fetching) {
-      this.pendingPlay = true;
-      this.playFromAt = this.scrubSeconds();
-      samplettePlay?.classList.toggle("is-active", true);
-      this.syncBufferedUi();
+      this.setStatus(`Fetching · play when ready… · ${this.sampleLabel()}`);
       this.syncUi();
       return;
     }
-    if (this.isLoaded()) {
-      await this.playLoaded(this.scrubSeconds());
-      return;
-    }
+
+    this.pendingPlay = false;
     if (this.sample?.youtubeId) {
       this.audioMode = "preview";
       if (
@@ -1730,6 +1867,17 @@ export const Samplette = {
         // Ignore.
       }
       this.stopWave();
+      // While paused, pull in any newer downloaded chunk.
+      if (this.latestPartial && this.latestPartial.size > this.attachedBytes) {
+        const at = Number(sampletteAudio.currentTime) || this.playFromAt;
+        Promise.resolve(
+          this.attachBlob(this.latestPartial, {
+            videoId: this.sample?.youtubeId,
+            startAt: at,
+            final: this.downloadRatio >= 0.995 && !this.fetching,
+          })
+        ).catch(() => {});
+      }
     } else {
       this.ytCommand("pauseVideo");
     }
@@ -1743,14 +1891,8 @@ export const Samplette = {
       await this.toggleRecord();
       return;
     }
-    if (this.pendingPlay) {
-      this.pendingPlay = false;
-      samplettePlay?.classList.toggle("is-active", false);
-      this.syncBufferedUi();
-      this.syncUi();
-      return;
-    }
-    if (this.playing) {
+    // One click pauses whether we're playing or only queued (pendingPlay).
+    if (this.playing || this.pendingPlay || !sampletteAudio?.paused) {
       this.stopPlayback();
       return;
     }
@@ -2151,6 +2293,44 @@ export function bindSamplette() {
   sampletteAudio?.addEventListener("ended", () => {
     if (Samplette.recording) {
       Samplette.stopRecord();
+      return;
+    }
+    // Finished this slice — if more bytes exist, attach them and keep playing.
+    if (
+      Samplette.pendingPlay &&
+      Samplette.latestPartial &&
+      Samplette.latestPartial.size > Samplette.attachedBytes
+    ) {
+      const at = Number(sampletteAudio.currentTime) || 0;
+      Promise.resolve(
+        Samplette.attachBlob(Samplette.latestPartial, {
+          videoId: Samplette.sample?.youtubeId,
+          startAt: Math.max(0, at - 0.05),
+          final: !Samplette.fetching && Samplette.downloadRatio >= 0.995,
+        })
+      ).then((ok) => {
+        if (ok && Samplette.pendingPlay) {
+          return Samplette.playLoaded(Math.max(0, at - 0.05));
+        }
+        // More download still coming — stay armed.
+        if (Samplette.fetching && Samplette.pendingPlay) {
+          Samplette.playing = true;
+          samplettePlay?.classList.toggle("is-active", true);
+          Samplette.setStatus(
+            `Fetching · play when ready… · ${Samplette.sampleLabel()}`
+          );
+        }
+        return null;
+      });
+      return;
+    }
+    if (Samplette.fetching && Samplette.pendingPlay) {
+      // Waiting for the next bytes — don't drop play intent.
+      Samplette.playing = true;
+      samplettePlay?.classList.toggle("is-active", true);
+      Samplette.setStatus(
+        `Fetching · play when ready… · ${Samplette.sampleLabel()}`
+      );
       return;
     }
     Samplette.playing = false;
