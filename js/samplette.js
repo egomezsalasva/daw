@@ -157,6 +157,10 @@ export const Samplette = {
   fetching: false,
   /** 0–1 byte download progress while fetching; 1 when complete. */
   downloadRatio: 1,
+  /** @type {AbortController | null} */
+  downloadAbort: null,
+  /** Generation token so stale fetch callbacks ignore after abort/random. */
+  downloadToken: 0,
   /** @type {null | "preview" | "loaded"} */
   audioMode: null,
   streamUrl: null,
@@ -518,12 +522,11 @@ export const Samplette = {
   },
 
   /** Open a song in Samplette preview (history item or library take meta). */
-  async openSample(entry) {
+  async openSample(entry, { bumpHistory = false } = {}) {
     if (!entry?.youtubeId || this.loading || this.fetching || this.recording) {
       return false;
     }
     if (this.sample?.id === entry.id && this.audioMode === "preview") {
-      this.rememberSample(entry);
       this.syncUi();
       return true;
     }
@@ -532,7 +535,15 @@ export const Samplette = {
     Nts.stopRadio();
     this.filtersOpen = false;
     this.sample = entry;
-    this.rememberSample(entry);
+    // History clicks keep list order; only Random / new sources bump to top.
+    if (bumpHistory) {
+      this.rememberSample(entry);
+    } else if (entry.id != null) {
+      this.recentIds = [
+        entry.id,
+        ...this.recentIds.filter((id) => id !== entry.id),
+      ].slice(0, 64);
+    }
     this.ytCurrentTime = 0;
     this.ytDuration = Number(entry.duration) || 0;
     this.playing = true;
@@ -547,7 +558,11 @@ export const Samplette = {
     if (!entry) {
       return false;
     }
-    return this.openSample(entry);
+    const known = this.history.some(
+      (row) => String(row.id) === String(entry.id)
+    );
+    // Only prepend when it’s not already in the list — never reshuffle.
+    return this.openSample(entry, { bumpHistory: !known });
   },
 
   isLoaded() {
@@ -653,7 +668,25 @@ export const Samplette = {
     }
   },
 
+  /** Cancel an in-flight Samplette audio download (e.g. on Random). */
+  abortDownload() {
+    this.downloadToken += 1;
+    if (this.downloadAbort) {
+      try {
+        this.downloadAbort.abort();
+      } catch {
+        // Already aborted.
+      }
+      this.downloadAbort = null;
+    }
+    this.fetching = false;
+    this.downloadRatio = 1;
+    this.pendingFullBlob = null;
+    this.setFetchProgress(null);
+  },
+
   clearAudio() {
+    this.abortDownload();
     sampletteAudio?.pause();
     this.stopWave();
     this.stopTransportTick();
@@ -1410,8 +1443,8 @@ export const Samplette = {
     }
   },
 
-  async fetchBlobProgressive(url, { onProgress, onEarlyBlob } = {}) {
-    const response = await fetch(url);
+  async fetchBlobProgressive(url, { onProgress, onEarlyBlob, signal } = {}) {
+    const response = await fetch(url, { signal });
     if (!response.ok) {
       throw new Error(`Fetch failed (${response.status})`);
     }
@@ -1431,6 +1464,14 @@ export const Samplette = {
     // ~384KB is usually enough for canplay on the opening section.
     const earlyBytes = 384 * 1024;
     while (true) {
+      if (signal?.aborted) {
+        try {
+          await reader.cancel();
+        } catch {
+          // Ignore.
+        }
+        throw new DOMException("Download aborted", "AbortError");
+      }
       const { done, value } = await reader.read();
       if (done) {
         break;
@@ -1454,15 +1495,20 @@ export const Samplette = {
   },
 
   async fetchAudio() {
-    if (!this.sample?.youtubeId || this.fetching || this.recording) {
+    if (!this.sample?.youtubeId || this.recording) {
       return;
     }
     if (this.isLoaded() && this.downloadRatio >= 0.995) {
       return;
     }
+    // Restart if a previous download is still running.
+    this.abortDownload();
     const resumeAt = Math.max(0, Number(this.ytCurrentTime) || 0);
     const wasPlaying = this.playing;
     const videoId = this.sample.youtubeId;
+    const token = this.downloadToken;
+    const controller = new AbortController();
+    this.downloadAbort = controller;
     this.fetching = true;
     this.downloadRatio = 0;
     this.playing = false;
@@ -1476,6 +1522,9 @@ export const Samplette = {
     try {
       Nts.stopRadio();
       const streamUrl = await this.resolveAudioSrc(this.sample);
+      if (token !== this.downloadToken || controller.signal.aborted) {
+        return;
+      }
       this.streamUrl = streamUrl;
       if (sampletteFrame) {
         sampletteFrame.removeAttribute("src");
@@ -1486,13 +1535,17 @@ export const Samplette = {
 
       let earlyReady = false;
       const blob = await this.fetchBlobProgressive(streamUrl, {
+        signal: controller.signal,
         onProgress: (ratio) => {
+          if (token !== this.downloadToken) {
+            return;
+          }
           this.downloadRatio = ratio < 0 ? this.downloadRatio : ratio;
           this.setFetchProgress(ratio);
           this.syncBufferedUi();
         },
         onEarlyBlob: async (partial) => {
-          if (earlyReady || this.recording) {
+          if (token !== this.downloadToken || earlyReady || this.recording) {
             return;
           }
           if (this.blobUrl) {
@@ -1504,6 +1557,9 @@ export const Samplette = {
             mode: "loaded",
             autoplay: false,
           });
+          if (token !== this.downloadToken) {
+            return;
+          }
           earlyReady = true;
           // Unlock play/record as soon as the start can play.
           this.fetching = false;
@@ -1522,10 +1578,15 @@ export const Samplette = {
         },
       });
 
+      if (token !== this.downloadToken || controller.signal.aborted) {
+        return;
+      }
+
       // Swap to the complete file when download finishes (not mid-record).
       this.downloadRatio = 1;
       this.fetching = false;
       this.setFetchProgress(null);
+      this.downloadAbort = null;
       if (this.recording) {
         this.pendingFullBlob = blob;
         this.syncBufferedUi();
@@ -1538,7 +1599,17 @@ export const Samplette = {
         resumePlaying: this.playing || wasPlaying,
       });
     } catch (error) {
+      const aborted =
+        error?.name === "AbortError" || token !== this.downloadToken;
+      if (this.downloadAbort === controller) {
+        this.downloadAbort = null;
+      }
       this.fetching = false;
+      if (aborted) {
+        this.setFetchProgress(null);
+        this.syncUi();
+        return;
+      }
       this.downloadRatio = 1;
       this.setFetchProgress(null);
       if (!this.isLoaded()) {
