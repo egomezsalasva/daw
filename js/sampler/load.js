@@ -13,7 +13,7 @@ export const loadApi = {
   isAudioFile(file) {
     return file.type.startsWith("audio/") || AUDIO_NAME.test(file.name);
   },
-  loadBuffer(buffer, name, duration) {
+  loadBuffer(buffer, name, duration, meta = null, recordedAt = undefined) {
     Library.stash();
     this.buffer = buffer;
     this.sampleName = name;
@@ -23,14 +23,18 @@ export const loadApi = {
     this.cachedPeaks = null;
     const length = duration ?? buffer.duration;
     samplerTime.textContent = formatSeconds(length);
+    const when = recordedAt ?? Date.now();
     const item = Library.add({
       buffer,
       name,
       peaks: this.previewPeaks ? this.previewPeaks.slice() : null,
       duration: length,
+      meta,
+      recordedAt: when,
     });
     this.sampleName = item.name;
     this.showRecorded();
+    return item;
   },
   showRecorded() {
     if (this.liveRaf !== null) {
@@ -145,19 +149,22 @@ export const loadApi = {
     }
 
     const bytes = await file.arrayBuffer();
-    await this.loadBytes(bytes, file.name);
+    await this.loadBytes(bytes, file.name, undefined, {
+      title: file.name,
+      source: "file",
+    });
   },
-  async loadBytes(bytes, name, duration) {
+  async loadBytes(bytes, name, duration, meta = null, recordedAt = undefined) {
     try {
       const buffer = await this.context().decodeAudioData(bytes.slice(0));
-      this.loadBuffer(buffer, name, duration);
+      return this.loadBuffer(buffer, name, duration, meta, recordedAt);
     } catch {
       const preview = this.bufferFromPreview();
       if (preview) {
-        this.loadBuffer(preview, name, duration);
-        return;
+        return this.loadBuffer(preview, name, duration, meta, recordedAt);
       }
       this.clear("Could not read that file");
+      return null;
     }
   },
 };

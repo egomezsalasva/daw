@@ -8,6 +8,7 @@ import { formatSeconds } from "./util.js";
 
 const audioColumns = document.getElementById("audioColumns");
 const audioEmpty = document.getElementById("audioEmpty");
+const audioMeta = document.getElementById("audioMeta");
 const audioSearch = document.getElementById("audioSearch");
 const confirmModal = document.getElementById("confirmModal");
 const confirmMessage = document.getElementById("confirmMessage");
@@ -15,6 +16,97 @@ const folderModal = document.getElementById("folderModal");
 const folderNameInput = document.getElementById("folderNameInput");
 
 const ROOT = null;
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatMetaValue(value) {
+  if (value == null || value === "") {
+    return "";
+  }
+  if (Array.isArray(value)) {
+    return value.filter(Boolean).join(", ");
+  }
+  return String(value);
+}
+
+function formatRecordedAt(value) {
+  const ms = Number(value);
+  if (!Number.isFinite(ms) || ms <= 0) {
+    return "";
+  }
+  try {
+    return new Date(ms).toLocaleString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
+
+/** Keep only useful, serializable song/take fields. */
+export function normalizeTakeMeta(input) {
+  if (!input || typeof input !== "object") {
+    return null;
+  }
+  const text = (value) => {
+    if (value == null || value === "") {
+      return undefined;
+    }
+    if (Array.isArray(value)) {
+      const joined = value.filter(Boolean).map(String).join(", ");
+      return joined || undefined;
+    }
+    return String(value);
+  };
+  const meta = {
+    title: text(input.title),
+    artist: text(input.artist),
+    release: text(input.release),
+    year: text(input.year),
+    key: text(input.key),
+    bpm:
+      input.bpm != null && input.bpm !== ""
+        ? input.bpm
+        : input.tempo != null && input.tempo !== ""
+          ? input.tempo
+          : undefined,
+    genres: text(input.genres),
+    styles: text(input.styles),
+    country: text(input.country),
+    label: text(input.label ?? input.labels),
+    channel: text(input.channel),
+    cover: text(input.cover ?? input.coverImage ?? input.thumb),
+    source: text(input.source),
+    youtubeId: text(input.youtubeId),
+    discogsUri: text(input.discogsUri),
+    sampletteId: text(
+      input.sampletteId ??
+        (input.source === "samplette" || input.youtubeId ? input.id : null)
+    ),
+    duration:
+      input.duration != null && Number.isFinite(Number(input.duration))
+        ? Number(input.duration)
+        : undefined,
+    url: text(input.url),
+  };
+  const cleaned = {};
+  for (const [key, value] of Object.entries(meta)) {
+    if (value !== undefined && value !== null && value !== "") {
+      cleaned[key] = value;
+    }
+  }
+  return Object.keys(cleaned).length ? cleaned : null;
+}
 
 const FOLDER_ICON =
   '<svg class="audio-row-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4l1.2 1.5H14.5v8H1.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -70,13 +162,47 @@ export const Library = {
   /** Parent for next folder created via modal; undefined → current path */
   createTargetParent: undefined,
 
-  add({ buffer, name, peaks, duration, folderId = undefined }) {
-    const parent =
-      folderId !== undefined
-        ? folderId
-        : this.path.length
-          ? this.path[this.path.length - 1]
-          : ROOT;
+  dayFolderName(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  },
+
+  /** Root folder for today's recordings; creates it if missing. */
+  ensureDayFolder(date = new Date()) {
+    const name = this.dayFolderName(date);
+    const existing = this.childFolders(ROOT).find(
+      (folder) => folder.name === name
+    );
+    if (existing) {
+      return existing;
+    }
+    return this.addFolder({ name, parentId: ROOT });
+  },
+
+  add({
+    buffer,
+    name,
+    peaks,
+    duration,
+    folderId = undefined,
+    meta = null,
+    recordedAt = undefined,
+  }) {
+    let parent;
+    if (folderId !== undefined) {
+      parent = folderId;
+    } else if (this.path.length) {
+      parent = this.path[this.path.length - 1];
+    } else {
+      const dayFolder = this.ensureDayFolder();
+      parent = dayFolder?.id ?? ROOT;
+      // Open today's folder so the new take is visible at root.
+      if (dayFolder && !this.path.length) {
+        this.path = [dayFolder.id];
+      }
+    }
     const item = {
       id: String(this.nextId),
       buffer,
@@ -84,6 +210,11 @@ export const Library = {
       peaks,
       duration,
       folderId: parent != null ? String(parent) : null,
+      meta: normalizeTakeMeta(meta),
+      recordedAt: (() => {
+        const ms = Number(recordedAt);
+        return Number.isFinite(ms) && ms > 0 ? ms : Date.now();
+      })(),
       map: {
         transientStep: 1,
         manualTransients: [],
@@ -123,17 +254,49 @@ export const Library = {
     Sampler.pullFromPack();
   },
 
+  cloneMeta(meta) {
+    if (!meta || typeof meta !== "object") {
+      return null;
+    }
+    try {
+      return JSON.parse(JSON.stringify(meta));
+    } catch {
+      return { ...meta };
+    }
+  },
+
   persist(item) {
     if (!window.daw?.library || !item.buffer) {
       return;
     }
-    window.daw.library.save({
+    if (item.recordedAt == null || !Number.isFinite(Number(item.recordedAt))) {
+      item.recordedAt = Date.now();
+    }
+    const meta = this.cloneMeta(item.meta);
+    const recordedAt = Number(item.recordedAt);
+    const payload = {
       id: item.id,
       name: item.name,
       duration: item.duration,
       folderId: item.folderId,
+      meta,
+      recordedAt,
+      map: item.map || {},
       wav: new Uint8Array(encodeWav(item.buffer)),
-    });
+    };
+    // Await wav save, then write meta again — survives older main handlers
+    // that ignored unknown fields on the first write.
+    Promise.resolve(window.daw.library.save(payload))
+      .then(() =>
+        window.daw.library.saveMeta({
+          id: item.id,
+          map: item.map || {},
+          folderId: item.folderId,
+          meta,
+          recordedAt,
+        })
+      )
+      .catch(() => {});
   },
 
   persistFolders() {
@@ -144,11 +307,33 @@ export const Library = {
   },
 
   persistItemMeta(item) {
+    if (item.recordedAt == null || !Number.isFinite(Number(item.recordedAt))) {
+      item.recordedAt = Date.now();
+    }
     window.daw?.library?.saveMeta({
       id: item.id,
       map: item.map,
       folderId: item.folderId,
+      meta: this.cloneMeta(item.meta),
+      recordedAt: Number(item.recordedAt),
     });
+  },
+
+  /** Re-apply song meta after a Samplette record (and persist it). */
+  attachTakeMeta(id, meta, recordedAt = Date.now()) {
+    const item = this.items.find((entry) => String(entry.id) === String(id));
+    if (!item) {
+      return null;
+    }
+    const next = normalizeTakeMeta(meta);
+    if (next) {
+      item.meta = next;
+    }
+    const ms = Number(recordedAt);
+    item.recordedAt = Number.isFinite(ms) && ms > 0 ? ms : Date.now();
+    this.persistItemMeta(item);
+    this.syncMetaPanel();
+    return item;
   },
 
   forget(id) {
@@ -183,6 +368,12 @@ export const Library = {
           peaks: null,
           duration: entry.duration || buffer.duration,
           folderId: entry.folderId != null ? String(entry.folderId) : null,
+          meta: normalizeTakeMeta(entry.meta),
+          recordedAt:
+            entry.recordedAt != null &&
+            Number.isFinite(Number(entry.recordedAt))
+              ? Number(entry.recordedAt)
+              : null,
           map: entry.map || {},
         });
       } catch {
@@ -265,6 +456,81 @@ export const Library = {
         folders.has(String(row.dataset.folderId))
       );
     });
+    this.syncMetaPanel();
+  },
+
+  metaRowHtml(label, value, { href = null } = {}) {
+    const text = formatMetaValue(value);
+    if (!text && text !== "0") {
+      return "";
+    }
+    const content = href
+      ? `<a class="audio-meta-link" href="${escapeHtml(href)}" target="_blank" rel="noreferrer noopener">${escapeHtml(text)}</a>`
+      : escapeHtml(text);
+    return `<div class="audio-meta-row" title="${escapeHtml(text)}">
+      <span class="audio-meta-label">${escapeHtml(label)}</span>
+      <span class="audio-meta-value">${content}</span>
+    </div>`;
+  },
+
+  syncMetaPanel() {
+    if (!audioMeta) {
+      return;
+    }
+    const item = this.items.find(
+      (entry) => String(entry.id) === String(this.selectedId)
+    );
+    if (!item) {
+      audioMeta.innerHTML = `<p class="audio-meta-empty">Select a take</p>`;
+      return;
+    }
+    const meta = item.meta || {};
+    const recorded =
+      formatRecordedAt(item.recordedAt) ||
+      (item.recordedAt ? String(item.recordedAt) : "");
+    const bpm = meta.bpm != null && meta.bpm !== "" ? `${meta.bpm} BPM` : null;
+    const cover = meta.cover
+      ? `<img class="audio-meta-cover" src="${escapeHtml(meta.cover)}" alt="" />`
+      : "";
+    const title = meta.title || item.name;
+    const openLink = meta.youtubeId
+      ? `<button type="button" class="audio-meta-open" data-open-samplette="${escapeHtml(String(item.id))}">Open in Samplette</button>`
+      : "";
+    const rows = [
+      this.metaRowHtml("Artist", meta.artist),
+      this.metaRowHtml("Release", meta.release),
+      this.metaRowHtml("Year", meta.year),
+      this.metaRowHtml("Key", meta.key),
+      this.metaRowHtml("Tempo", bpm),
+      this.metaRowHtml("Genre", meta.genres),
+      this.metaRowHtml("Style", meta.styles),
+      this.metaRowHtml("Region", meta.country),
+      this.metaRowHtml("Label", meta.label),
+      this.metaRowHtml("Channel", meta.channel),
+      this.metaRowHtml("Source", meta.source),
+      this.metaRowHtml("Length", formatSeconds(item.duration || 0)),
+      this.metaRowHtml("Recorded", recorded || "—"),
+    ]
+      .filter(Boolean)
+      .join("");
+    audioMeta.innerHTML = `${cover}
+      <div class="audio-meta-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
+      <div class="audio-meta-take" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+      ${openLink}
+      <div class="audio-meta-body">${rows}</div>`;
+  },
+
+  async openTakeInSamplette(takeId) {
+    const item = this.items.find(
+      (entry) => String(entry.id) === String(takeId)
+    );
+    if (!item?.meta?.youtubeId) {
+      return;
+    }
+    Rack.setTab("sources");
+    Rack.setSource("samplette");
+    const { Samplette } = await import("./samplette.js");
+    await Samplette.openFromTakeMeta(item.meta);
   },
 
   captureScroll() {
@@ -1512,6 +1778,7 @@ export const Library = {
     if (this.query) {
       this.renderSearch();
       this.restoreScroll(scroll);
+      this.syncMetaPanel();
       return;
     }
 
@@ -1526,6 +1793,7 @@ export const Library = {
       );
     });
     this.restoreScroll(scroll);
+    this.syncMetaPanel();
   },
 };
 
@@ -1546,6 +1814,13 @@ export function bindLibrary() {
   });
   audioSearch?.addEventListener("input", () => {
     Library.setQuery(audioSearch.value);
+  });
+  audioMeta?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-open-samplette]");
+    if (!button) {
+      return;
+    }
+    Library.openTakeInSamplette(button.dataset.openSamplette);
   });
   document.getElementById("folderCancel")?.addEventListener("click", () => {
     Library.createTargetParent = undefined;

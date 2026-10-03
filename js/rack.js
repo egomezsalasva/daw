@@ -1,3 +1,4 @@
+import { Library } from "./library.js";
 import { Nts } from "./nts.js";
 import { Samplette } from "./samplette.js";
 import { Sampler } from "./sampler/core.js";
@@ -70,6 +71,9 @@ export const Rack = {
       ?.toggleAttribute("hidden", !audioFocus);
     if (sourcesFocus) {
       this.setSource(this.source);
+    }
+    if (audioFocus) {
+      Library.syncMetaPanel();
     }
   },
 

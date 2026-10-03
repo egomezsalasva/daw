@@ -381,7 +381,17 @@ export const Nts = {
     const bytes = await blob.arrayBuffer();
     const show = this.shows[this.channel];
     const elapsed = (performance.now() - this.recordStartedAt) / 1000;
-    await Sampler.loadBytes(bytes, `NTS ${this.channel} ${show}`, elapsed);
+    await Sampler.loadBytes(
+      bytes,
+      `NTS ${this.channel} ${show}`,
+      elapsed,
+      {
+        title: show,
+        channel: `NTS ${this.channel}`,
+        source: "nts",
+      },
+      Date.now()
+    );
     if (ntsTime) {
       ntsTime.textContent = "";
     }

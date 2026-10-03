@@ -75,6 +75,9 @@ async function placeStems(stems, source) {
       peaks: null,
       duration: buffer.duration,
       folderId: folder.id,
+      meta: source?.meta
+        ? { ...source.meta, title: `${sourceName} - ${label}` }
+        : { title: `${sourceName} - ${label}`, source: "stems" },
     });
     if (!firstId) {
       firstId = item.id;

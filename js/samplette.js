@@ -163,6 +163,8 @@ export const Samplette = {
   chunks: [],
   recordStartedAt: 0,
   recordTimer: null,
+  /** Song meta captured when recording starts */
+  pendingTakeMeta: null,
   waveRaf: null,
   transportRaf: null,
   recentIds: [],
@@ -298,6 +300,72 @@ export const Samplette = {
     return this.sample.title || "Samplette";
   },
 
+  /** Plain take metadata from the current Samplette song. */
+  takeMetaFromSample(sample = this.sample) {
+    if (!sample) {
+      return { source: "samplette" };
+    }
+    const artist =
+      sample.artist ||
+      (Array.isArray(sample.artists)
+        ? sample.artists.filter(Boolean).join(", ")
+        : "") ||
+      null;
+    return {
+      id: sample.id ?? null,
+      sampletteId: sample.id ?? null,
+      title: sample.title || null,
+      artist,
+      release: sample.release || null,
+      year: sample.year ?? null,
+      key: sample.key || null,
+      tempo: sample.tempo ?? sample.bpm ?? null,
+      genres: sample.genres || null,
+      styles: sample.styles || null,
+      country: sample.country || null,
+      label: sample.label || sample.labels || null,
+      channel: sample.channel || null,
+      coverImage: sample.coverImage || sample.thumb || null,
+      thumb: sample.thumb || sample.coverImage || null,
+      youtubeId: sample.youtubeId || null,
+      discogsUri: sample.discogsUri || null,
+      duration: Number(sample.duration) || 0,
+      url: sample.url || null,
+      source: "samplette",
+    };
+  },
+
+  /** Rebuild a Samplette sample entry from persisted take meta. */
+  sampleFromTakeMeta(meta) {
+    if (!meta?.youtubeId) {
+      return null;
+    }
+    const id = meta.sampletteId || meta.id || meta.youtubeId;
+    return {
+      id,
+      title: meta.title || "Samplette",
+      artist: meta.artist || null,
+      release: meta.release || null,
+      year: meta.year ?? null,
+      key: meta.key || null,
+      tempo: meta.bpm ?? meta.tempo ?? null,
+      genres: meta.genres || null,
+      styles: meta.styles || null,
+      country: meta.country || null,
+      label: meta.label || null,
+      channel: meta.channel || "",
+      coverImage: meta.cover || meta.coverImage || null,
+      thumb:
+        meta.thumb ||
+        meta.cover ||
+        `https://i.ytimg.com/vi/${meta.youtubeId}/hqdefault.jpg`,
+      youtubeId: meta.youtubeId,
+      discogsUri: meta.discogsUri || null,
+      duration: Number(meta.duration) || 0,
+      url: meta.url || `https://www.youtube.com/watch?v=${meta.youtubeId}`,
+    };
+  },
+
   setStatus(text) {
     if (sampletteStatus) {
       sampletteStatus.textContent = text;
@@ -405,32 +473,76 @@ export const Samplette = {
         const current = entry.id === currentId ? " is-current" : "";
         return `<button type="button" class="samplette-history-item${current}" data-history-id="${this.escapeHtml(String(entry.id))}" title="${title}">
           <span class="samplette-history-item-title">${title}</span>
-          ${sub ? `<span class="samplette-history-item-sub">${sub}</span>` : ""}
+          ${sub ? `<span class="samplette-history-item-sub"><span class="samplette-history-item-sub-text">${sub}</span></span>` : ""}
         </button>`;
       })
       .join("");
     sampletteHistory.innerHTML = `<div class="samplette-history-title">History</div>${items}`;
+    sampletteHistory
+      .querySelectorAll(".samplette-history-item")
+      .forEach((item) => {
+        const sub = item.querySelector(".samplette-history-item-sub");
+        const text = sub?.querySelector(".samplette-history-item-sub-text");
+        if (!sub || !text) {
+          return;
+        }
+        item.addEventListener("mouseenter", () => {
+          text.style.maxWidth = "none";
+          text.style.textOverflow = "clip";
+          const overflow = text.scrollWidth - sub.clientWidth;
+          text.style.maxWidth = "";
+          text.style.textOverflow = "";
+          if (overflow > 1) {
+            sub.style.setProperty("--slide", `-${overflow}px`);
+            sub.classList.add("is-sliding");
+          }
+        });
+        item.addEventListener("mouseleave", () => {
+          sub.classList.remove("is-sliding");
+          sub.style.removeProperty("--slide");
+        });
+      });
   },
 
   async openHistory(id) {
     const entry = this.history.find((row) => String(row.id) === String(id));
-    if (!entry?.youtubeId || this.loading || this.fetching || this.recording) {
+    if (!entry) {
       return;
     }
-    if (this.sample?.id === entry.id) {
-      return;
+    await this.openSample(entry);
+  },
+
+  /** Open a song in Samplette preview (history item or library take meta). */
+  async openSample(entry) {
+    if (!entry?.youtubeId || this.loading || this.fetching || this.recording) {
+      return false;
+    }
+    if (this.sample?.id === entry.id && this.audioMode === "preview") {
+      this.rememberSample(entry);
+      this.syncUi();
+      return true;
     }
     await this.stopRecord();
     this.clearAudio();
     Nts.stopRadio();
     this.filtersOpen = false;
     this.sample = entry;
+    this.rememberSample(entry);
     this.ytCurrentTime = 0;
     this.ytDuration = Number(entry.duration) || 0;
     this.playing = true;
     this.audioMode = "preview";
     this.setStatus(this.sampleLabel());
     this.syncUi();
+    return true;
+  },
+
+  async openFromTakeMeta(meta) {
+    const entry = this.sampleFromTakeMeta(meta);
+    if (!entry) {
+      return false;
+    }
+    return this.openSample(entry);
   },
 
   isLoaded() {
@@ -1461,6 +1573,7 @@ export const Samplette = {
     this.playing = true;
     this.recordStartedAt = performance.now();
     this.recordStartAt = startAt;
+    this.pendingTakeMeta = this.takeMetaFromSample(this.sample);
     this.startRecordClock();
     this.startTransportTick();
     this.setStatus(`Recording · ${this.sampleLabel()}`);
@@ -1516,18 +1629,39 @@ export const Samplette = {
     });
   },
   async finishRecord() {
+    // Snapshot before any await — sample/recorder can change while decoding.
+    const label = this.sampleLabel();
+    const meta = this.pendingTakeMeta || this.takeMetaFromSample(this.sample);
+    this.pendingTakeMeta = null;
+    const recordedAt = Date.now();
+    const startedAt = this.recordStartedAt;
     const type = this.recorder?.mimeType || "audio/webm";
-    const blob = new Blob(this.chunks, { type });
+    const chunks = this.chunks.slice();
     this.chunks = [];
     this.recorder = null;
 
+    if (!chunks.length) {
+      return;
+    }
+
+    const blob = new Blob(chunks, { type });
     if (blob.size === 0) {
       return;
     }
 
     const bytes = await blob.arrayBuffer();
-    const elapsed = (performance.now() - this.recordStartedAt) / 1000;
-    await Sampler.loadBytes(bytes, this.sampleLabel(), elapsed);
+    const elapsed = (performance.now() - startedAt) / 1000;
+    const item = await Sampler.loadBytes(
+      bytes,
+      label,
+      elapsed,
+      meta,
+      recordedAt
+    );
+    if (item?.id) {
+      const { Library } = await import("./library.js");
+      Library.attachTakeMeta(item.id, meta, recordedAt);
+    }
     if (sampletteTime) {
       sampletteTime.textContent = "";
     }

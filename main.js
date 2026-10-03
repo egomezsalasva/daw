@@ -70,6 +70,8 @@ ipcMain.handle("library:loadAll", async () => {
         duration: entry.duration,
         folderId: entry.folderId || null,
         map: entry.map || {},
+        meta: entry.meta && typeof entry.meta === "object" ? entry.meta : null,
+        recordedAt: entry.recordedAt != null ? Number(entry.recordedAt) : null,
         wav: new Uint8Array(wav),
       });
     } catch {
@@ -94,6 +96,19 @@ ipcMain.handle("library:save", async (_event, item) => {
   const index = readIndex();
   const previous = index.items.find((entry) => entry.id === id);
   index.items = index.items.filter((entry) => entry.id !== id);
+  const meta =
+    item.meta && typeof item.meta === "object"
+      ? item.meta
+      : previous?.meta && typeof previous.meta === "object"
+        ? previous.meta
+        : null;
+  const recordedAt =
+    item.recordedAt != null && Number.isFinite(Number(item.recordedAt))
+      ? Number(item.recordedAt)
+      : previous?.recordedAt != null &&
+          Number.isFinite(Number(previous.recordedAt))
+        ? Number(previous.recordedAt)
+        : Date.now();
   index.items.unshift({
     id,
     name: String(item.name || `Take ${id}`),
@@ -105,9 +120,12 @@ ipcMain.handle("library:save", async (_event, item) => {
     file,
     map:
       item.map && typeof item.map === "object" ? item.map : previous?.map || {},
+    meta,
+    recordedAt,
   });
   index.nextId = Math.max(Number(index.nextId) || 1, Number(id) + 1);
   writeIndex(index);
+  return { id, meta, recordedAt };
 });
 
 ipcMain.handle("library:saveMeta", async (_event, item) => {
@@ -126,7 +144,20 @@ ipcMain.handle("library:saveMeta", async (_event, item) => {
   if ("folderId" in item) {
     entry.folderId = item.folderId != null ? String(item.folderId) : null;
   }
+  if ("meta" in item) {
+    entry.meta = item.meta && typeof item.meta === "object" ? item.meta : null;
+  }
+  if ("recordedAt" in item) {
+    const ms = Number(item.recordedAt);
+    entry.recordedAt =
+      Number.isFinite(ms) && ms > 0 ? ms : entry.recordedAt || Date.now();
+  }
   writeIndex(index);
+  return {
+    id,
+    meta: entry.meta || null,
+    recordedAt: entry.recordedAt ?? null,
+  };
 });
 
 ipcMain.handle("library:saveFolders", async (_event, payload) => {
