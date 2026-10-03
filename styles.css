@@ -669,11 +669,13 @@ body.is-resizing-audio-column .audio-folder-row {
   color: #8a8a8a;
 }
 
+.audio-folder-row.is-open .audio-row-icon-wrap,
 .audio-folder-row.is-selected .audio-row-icon-wrap,
 .audio-item.is-selected .audio-row-icon-wrap {
   color: #e8e8e8;
 }
 
+.audio-folder-row.is-open .audio-row-icon-wrap,
 .audio-folder-row.is-selected .audio-row-icon-wrap {
   color: #e6c97a;
 }
@@ -688,6 +690,16 @@ body.is-resizing-audio-column .audio-folder-row {
   background: #222;
 }
 
+.audio-folder-row.is-dragging {
+  opacity: 0.45;
+}
+
+.audio-folder-row.is-drop {
+  background: #243324;
+  outline: 1px solid #4a7a4a;
+}
+
+.audio-folder-row.is-open,
 .audio-folder-row.is-selected {
   background: #2a2a2a;
   color: #fff;
@@ -727,6 +739,7 @@ body.is-resizing-audio-column .audio-folder-row {
   line-height: 1;
 }
 
+.audio-folder-row.is-open .audio-folder-row-chevron,
 .audio-folder-row.is-selected .audio-folder-row-chevron {
   color: #c8c8c8;
 }
