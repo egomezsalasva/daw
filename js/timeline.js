@@ -42,14 +42,43 @@ export function syncPlayhead() {
   );
   const contentWidth = barsNeeded * BEATS_PER_BAR * beatWidth;
 
+  // 1/8 bar = 0.5 beats (with 4/4). Finer snap sizes draw an extra layer.
+  const eighthBeats = BEATS_PER_BAR / 8;
+  const sixteenthBeats = BEATS_PER_BAR / 16;
+  const thirtySecondBeats = BEATS_PER_BAR / 32;
+  const sixtyFourthBeats = BEATS_PER_BAR / 64;
+  const snapGrid =
+    Tracks.snapEnabled && Number(Tracks.snapGrid) > 0
+      ? Number(Tracks.snapGrid)
+      : eighthBeats;
+  const gridBeats = Math.min(snapGrid, eighthBeats);
+  const gridWidth = beatWidth * gridBeats;
+  const showFinerGrid =
+    Tracks.snapEnabled && snapGrid < eighthBeats - 0.0001 && gridWidth >= 2;
+  // Finer grids get stronger lines so the active subdivision stays readable.
+  let gridLine = "rgb(255 255 255 / 12%)";
+  if (snapGrid <= sixtyFourthBeats + 0.0001) {
+    gridLine = "rgb(255 255 255 / 28%)";
+  } else if (snapGrid <= thirtySecondBeats + 0.0001) {
+    gridLine = "rgb(255 255 255 / 20%)";
+  } else if (snapGrid <= sixteenthBeats + 0.0001) {
+    gridLine = "rgb(255 255 255 / 14%)";
+  }
+
   timelineInner.style.width = `${contentWidth}px`;
   timelineInner.style.setProperty("--beat-width", `${beatWidth}px`);
-  timelineInner.style.setProperty("--eighth-width", `${beatWidth / 2}px`);
+  timelineInner.style.setProperty(
+    "--eighth-width",
+    `${beatWidth * eighthBeats}px`
+  );
+  timelineInner.style.setProperty("--grid-width", `${gridWidth}px`);
+  timelineInner.style.setProperty("--grid-line", gridLine);
   timelineInner.style.setProperty(
     "--bar-width",
     `${beatWidth * BEATS_PER_BAR}px`
   );
   timelineInner.classList.toggle("show-eighths", beatWidth >= 16);
+  timelineInner.classList.toggle("show-grid-sub", showFinerGrid);
 
   const playheadX = Transport.position * beatWidth;
   playheadEl.style.transform = `translateX(${playheadX}px)`;

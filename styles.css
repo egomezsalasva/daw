@@ -114,10 +114,51 @@ body {
 }
 
 .transport #metronome.is-active,
-.transport #loopToggle.is-active {
+.transport #loopToggle.is-active,
+.transport #snapToggle.is-active {
   background: #243324;
   border-color: #4a7a4a;
   color: #d8f0d0;
+}
+
+.transport-snap-grid {
+  display: flex;
+  align-items: center;
+}
+
+.transport-snap-grid select {
+  height: 32px;
+  min-width: 72px;
+  padding: 0 6px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.transport-snap-grid select:focus {
+  outline: none;
+  border-color: #5a5a5a;
+}
+
+.transport-snap-grid select:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .song-actions {
@@ -2337,6 +2378,8 @@ body.is-resizing-track .track-lane {
   height: auto;
   --beat-width: 40px;
   --eighth-width: 20px;
+  --grid-width: 20px;
+  --grid-line: rgb(255 255 255 / 10%);
   --bar-width: 160px;
 }
 
@@ -2585,6 +2628,39 @@ body.is-dragging-clip-marker {
       transparent calc(var(--eighth-width) - 1px),
       #1c1c1c calc(var(--eighth-width) - 1px),
       #1c1c1c var(--eighth-width)
+    );
+}
+
+/* Finer than 1/8 bar (1/16, 1/32, 1/64): extra snap lines, a bit brighter. */
+.timeline-inner.show-grid-sub .track-lane {
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--bar-width) - 1px),
+      #3a3a3a calc(var(--bar-width) - 1px),
+      #3a3a3a var(--bar-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--beat-width) - 1px),
+      #252525 calc(var(--beat-width) - 1px),
+      #252525 var(--beat-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--eighth-width) - 1px),
+      #1c1c1c calc(var(--eighth-width) - 1px),
+      #1c1c1c var(--eighth-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--grid-width) - 1px),
+      var(--grid-line) calc(var(--grid-width) - 1px),
+      var(--grid-line) var(--grid-width)
     );
 }
 

@@ -10,6 +10,8 @@ const tempoInput = document.getElementById("tempo");
 const loopButton = document.getElementById("loopToggle");
 const loopRegion = document.getElementById("loopRegion");
 const metronomeButton = document.getElementById("metronome");
+const snapButton = document.getElementById("snapToggle");
+const snapGridSelect = document.getElementById("snapGrid");
 const positionEl = document.getElementById("position");
 const positionBarsEl = document.getElementById("positionBars");
 const positionTimeEl = document.getElementById("positionTime");
@@ -229,16 +231,22 @@ export const Transport = {
     if (this.loopDrag.type === "left") {
       this.loopStart = Math.max(
         0,
-        Math.min(this.loopDrag.end - minLen, this.loopDrag.start + delta)
+        Math.min(
+          this.loopDrag.end - minLen,
+          Tracks.snapBeat(this.loopDrag.start + delta)
+        )
       );
     } else if (this.loopDrag.type === "right") {
       this.loopEnd = Math.max(
         this.loopDrag.start + minLen,
-        this.loopDrag.end + delta
+        Tracks.snapBeat(this.loopDrag.end + delta)
       );
     } else {
       const span = this.loopDrag.end - this.loopDrag.start;
-      this.loopStart = Math.max(0, this.loopDrag.start + delta);
+      this.loopStart = Math.max(
+        0,
+        Tracks.snapBeat(this.loopDrag.start + delta)
+      );
       this.loopEnd = this.loopStart + span;
     }
     this.layoutLoop();
@@ -412,6 +420,13 @@ export function bindTransport() {
   metronomeButton.addEventListener("click", () => {
     Transport.toggleMetronome();
   });
+  snapButton?.addEventListener("click", () => {
+    Tracks.toggleSnap();
+  });
+  snapGridSelect?.addEventListener("change", () => {
+    Tracks.setSnapGrid(snapGridSelect.value);
+  });
+  Tracks.syncSnapUi?.();
 }
 
 export function togglePlayPause() {

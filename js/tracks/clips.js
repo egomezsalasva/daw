@@ -4,7 +4,7 @@ import {
   resolveTransients,
 } from "../audio.js";
 import { Sampler } from "../sampler/core.js";
-import { timelineEl } from "../timeline.js";
+import { syncPlayhead, timelineEl } from "../timeline.js";
 import { Transport } from "../transport.js";
 
 export const clipsApi = {
@@ -146,7 +146,53 @@ export const clipsApi = {
     return (timelineEl.scrollLeft + (clientX - rect.left)) / this.beatWidth();
   },
   snapBeat(beat) {
-    return Math.round(beat * 2) / 2;
+    const value = Number(beat);
+    if (!Number.isFinite(value)) {
+      return 0;
+    }
+    if (!this.snapEnabled) {
+      return value;
+    }
+    const grid = Number(this.snapGrid);
+    const step = Number.isFinite(grid) && grid > 0 ? grid : 0.5;
+    return Math.round(value / step) * step;
+  },
+
+  toggleSnap() {
+    this.snapEnabled = !this.snapEnabled;
+    const button = document.getElementById("snapToggle");
+    if (button) {
+      button.classList.toggle("is-active", this.snapEnabled);
+      button.setAttribute("aria-pressed", this.snapEnabled ? "true" : "false");
+    }
+    this.syncSnapUi();
+  },
+
+  setSnapGrid(value) {
+    const next = Number(value);
+    if (!Number.isFinite(next) || next <= 0) {
+      return;
+    }
+    this.snapGrid = next;
+    this.syncSnapUi();
+  },
+
+  syncSnapUi() {
+    const button = document.getElementById("snapToggle");
+    const select = document.getElementById("snapGrid");
+    if (button) {
+      button.classList.toggle("is-active", this.snapEnabled);
+      button.setAttribute("aria-pressed", this.snapEnabled ? "true" : "false");
+    }
+    if (select) {
+      const value = String(this.snapGrid);
+      if (select.value !== value) {
+        select.value = value;
+      }
+      select.disabled = !this.snapEnabled;
+    }
+    // Refresh lane grid lines for the selected subdivision.
+    syncPlayhead();
   },
   drawClipTransients(ctx, clip, width, height, points) {
     const warps = clip.warps || [];

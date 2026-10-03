@@ -90,6 +90,36 @@
             />
           </svg>
         </button>
+        <button
+          id="snapToggle"
+          type="button"
+          class="is-active"
+          aria-label="Snap to grid"
+          aria-pressed="true"
+          title="Snap to grid"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M2 2h5v5H2V2zm7 0h5v5H9V2zM2 9h5v5H2V9zm7 0h5v5H9V9zM7.25 1v14h1.5V1h-1.5zM1 7.25h14v1.5H1v-1.5z"
+            />
+          </svg>
+        </button>
+        <label class="transport-snap-grid">
+          <span class="visually-hidden">Grid size</span>
+          <select
+            id="snapGrid"
+            aria-label="Grid size"
+            title="Grid size (fraction of bar)"
+          >
+            <option value="4">1</option>
+            <option value="2">1/2</option>
+            <option value="1">1/4</option>
+            <option value="0.5" selected>1/8</option>
+            <option value="0.25">1/16</option>
+            <option value="0.125">1/32</option>
+            <option value="0.0625">1/64</option>
+          </select>
+        </label>
       </div>
       <div class="song-actions">
         <button id="songSave" type="button" title="Save song">Save</button>

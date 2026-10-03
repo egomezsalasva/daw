@@ -181,13 +181,15 @@ export const dragApi = {
             },
           ];
       const minOrigin = Math.min(...origins.map((entry) => entry.startBeat));
-      const delta = Math.max(-minOrigin, deltaBeats);
+      const rawTarget = Math.max(0, minOrigin + deltaBeats);
+      const snappedTarget = this.snapBeat(rawTarget);
+      const delta = snappedTarget - minOrigin;
       origins.forEach((origin) => {
         const entry = this.findClip(drag.trackId, origin.clipId);
         if (!entry) {
           return;
         }
-        const nextStart = origin.startBeat + delta;
+        const nextStart = Math.max(0, origin.startBeat + delta);
         if (Math.abs(nextStart - entry.startBeat) > 0.0001) {
           drag.moved = true;
         }
