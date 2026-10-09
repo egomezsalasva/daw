@@ -929,11 +929,27 @@ export const Samplette = {
   },
 
   canUseLoadedAudio() {
+    // Attached blob is enough — don't wait for readyState>=2 (often only
+    // after Play has already started buffering).
     return (
       this.isLoaded() &&
-      Boolean(sampletteAudio) &&
-      sampletteAudio.readyState >= 2
+      Boolean(sampletteAudio?.src || sampletteAudio?.currentSrc)
     );
+  },
+
+  async ensureAudioCanPlay(timeoutMs = 8000) {
+    if (!sampletteAudio || !this.isLoaded()) {
+      return false;
+    }
+    if (sampletteAudio.readyState >= 2) {
+      return true;
+    }
+    try {
+      await this.waitForAudioEvent("canplay", timeoutMs);
+      return true;
+    } catch {
+      return sampletteAudio.readyState >= 1;
+    }
   },
 
   scrubSeconds() {
@@ -1288,9 +1304,13 @@ export const Samplette = {
       this.recording ? "true" : "false"
     );
     if (sampletteRecord) {
-      // Record once something is attached (even mid-download).
+      // Record once something is attached (even mid-download / before play).
+      const canRecord =
+        streamReady ||
+        (this.isLoaded() && Boolean(sampletteAudio)) ||
+        (this.fetching && this.latestPartial?.size > 0);
       sampletteRecord.disabled =
-        this.loading || (!streamReady && !this.recording);
+        this.loading || (!canRecord && !this.recording);
     }
 
     if (sampletteRandom) {
@@ -2139,6 +2159,10 @@ export const Samplette = {
     if (!this.canUseLoadedAudio()) {
       return false;
     }
+    if (!(await this.ensureAudioCanPlay())) {
+      this.setStatus("Audio not ready yet");
+      return false;
+    }
     const duration = Number(sampletteAudio.duration) || 0;
     let target = Math.max(0, Number(seekTo) || 0);
     // Stay inside the currently attached chunk.
@@ -2372,11 +2396,29 @@ export const Samplette = {
       return;
     }
     if (!this.canUseLoadedAudio()) {
-      this.setStatus(
-        this.fetching
-          ? "Wait for fetch to finish"
-          : "Fetch the track before recording"
-      );
+      // Mid-fetch: attach whatever we have so record can start without Play.
+      if (this.fetching && this.latestPartial?.size > 0 && !this.attachLock) {
+        const at = Math.max(0, Number(sampletteAudio?.currentTime) || 0);
+        const ok = await this.attachBlob(this.latestPartial, {
+          videoId: this.sample?.youtubeId,
+          startAt: at,
+          final: false,
+        });
+        if (!ok || !this.canUseLoadedAudio()) {
+          this.setStatus("Wait for fetch to attach audio");
+          return;
+        }
+      } else {
+        this.setStatus(
+          this.fetching
+            ? "Wait for fetch to finish"
+            : "Fetch the track before recording"
+        );
+        return;
+      }
+    }
+    if (!(await this.ensureAudioCanPlay())) {
+      this.setStatus("Audio not ready yet");
       return;
     }
     const startAt = Math.max(0, Number(sampletteAudio.currentTime) || 0);
@@ -2392,8 +2434,13 @@ export const Samplette = {
     this.syncUi();
     try {
       await this.seekAudioTo(startAt);
+      await Sampler.context().resume();
+      Sampler.connectElement(sampletteAudio);
       Sampler.beginCapture();
       this.startWave();
+      // Chromium often needs playback before captureStream yields audio.
+      await sampletteAudio.play();
+      await this.waitUntilPlaying();
       const stream = sampletteAudio.captureStream();
       const mimeType = this.recordMimeType();
       this.chunks = [];
@@ -2413,8 +2460,6 @@ export const Samplette = {
         { once: true }
       );
       this.recorder.start(250);
-      await sampletteAudio.play();
-      await this.waitUntilPlaying();
     } catch (error) {
       this.recording = false;
       this.auditionRatePaused = false;

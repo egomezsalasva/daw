@@ -46,9 +46,8 @@ export const Rack = {
 
   setTab(tab) {
     this.tab = tab;
-    if (tab === "sampler") {
-      this.spaceAuditions = true;
-    }
+    // Space auditions only while the Sampler tab is focused.
+    this.spaceAuditions = tab === "sampler";
     document.querySelectorAll(".rack-tab").forEach((button) => {
       const selected = button.dataset.tab === tab;
       button.classList.toggle("is-active", selected);

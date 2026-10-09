@@ -85,7 +85,10 @@ export const recordApi = {
   startPlayback() {
     this.stopPlayback();
     const ctx = Sampler.context();
-    ctx.resume();
+    // Don't depend on Samplette (or anything else) having unlocked audio first.
+    if (ctx.state !== "running") {
+      void ctx.resume();
+    }
     const bpm = Transport.bpm;
     const beatNow = Transport.position;
     const loopEnd = Transport.loop ? Transport.loopEnd : Infinity;
