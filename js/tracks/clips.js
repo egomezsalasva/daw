@@ -659,10 +659,21 @@ export const clipsApi = {
     this.selectClip(trackId, id);
     requestAnimationFrame(() => this.redrawClip(trackId, id));
   },
+  clipsOnTrackSorted(trackId) {
+    return [...(this.clips[String(trackId)] || [])].sort((a, b) => {
+      const beat = (Number(a.startBeat) || 0) - (Number(b.startBeat) || 0);
+      if (beat !== 0) {
+        return beat;
+      }
+      return String(a.id).localeCompare(String(b.id));
+    });
+  },
+
   selectClip(trackId, clipId, { additive = false } = {}) {
     if (!trackId || !clipId) {
       this.selected = null;
       this.selectedClipIds = [];
+      this.selectionAnchorId = null;
       this.syncClipSelectionUi();
       return;
     }
@@ -680,12 +691,77 @@ export const clipsApi = {
       }
       this.selectedClipIds = [...set];
       this.selected = { trackId: tid, clipId: cid };
+      // Keep existing range anchor so Shift can still extend from it.
+      if (!this.selectionAnchorId) {
+        this.selectionAnchorId = cid;
+      }
     } else {
       this.selected = { trackId: tid, clipId: cid };
       this.selectedClipIds = [cid];
+      this.selectionAnchorId = cid;
     }
 
     this.setActive(this.selected.trackId);
+    this.syncClipSelectionUi();
+    this.syncTransientSlider();
+  },
+
+  /**
+   * Shift-click: select contiguous clips between the range anchor and target
+   * (works left→right or right→left).
+   */
+  selectClipRange(trackId, clipId) {
+    const tid = String(trackId);
+    const cid = String(clipId);
+    const ordered = this.clipsOnTrackSorted(tid);
+    if (!ordered.length || !ordered.some((clip) => String(clip.id) === cid)) {
+      return;
+    }
+    let anchor = this.selectionAnchorId;
+    if (
+      !anchor ||
+      this.selected?.trackId !== tid ||
+      !ordered.some((clip) => String(clip.id) === String(anchor))
+    ) {
+      anchor = this.selected?.trackId === tid ? this.selected.clipId : cid;
+      this.selectionAnchorId = String(anchor);
+    }
+    const a = ordered.findIndex((clip) => String(clip.id) === String(anchor));
+    const b = ordered.findIndex((clip) => String(clip.id) === cid);
+    if (a < 0 || b < 0) {
+      this.selectClip(tid, cid);
+      return;
+    }
+    const from = Math.min(a, b);
+    const to = Math.max(a, b);
+    this.selectedClipIds = ordered
+      .slice(from, to + 1)
+      .map((clip) => String(clip.id));
+    this.selected = { trackId: tid, clipId: cid };
+    // Anchor stays so further Shift-clicks still range from the original click.
+    this.setActive(tid);
+    this.syncClipSelectionUi();
+    this.syncTransientSlider();
+  },
+
+  /** Select every clip on a track, ordered left → right by start beat. */
+  selectAllClipsOnTrack(trackId, primaryClipId = null) {
+    const tid = String(trackId);
+    const clips = this.clipsOnTrackSorted(tid);
+    if (!clips.length) {
+      this.selectClip(null);
+      this.setActive(tid);
+      return;
+    }
+    const ids = clips.map((clip) => String(clip.id));
+    const primary =
+      primaryClipId != null && ids.includes(String(primaryClipId))
+        ? String(primaryClipId)
+        : ids[0];
+    this.selected = { trackId: tid, clipId: primary };
+    this.selectedClipIds = ids;
+    this.selectionAnchorId = ids[0];
+    this.setActive(tid);
     this.syncClipSelectionUi();
     this.syncTransientSlider();
   },
@@ -718,6 +794,7 @@ export const clipsApi = {
     });
     this.selected = null;
     this.selectedClipIds = [];
+    this.selectionAnchorId = null;
     this.syncTransientSlider();
     if (Transport.state === "playing") {
       this.startPlayback();

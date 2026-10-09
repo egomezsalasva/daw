@@ -404,7 +404,11 @@ export const lanesApi = {
         }
         const clipEl = event.target.closest(".track-clip");
         if (clipEl) {
-          // Selection is handled on clip pointerdown (supports shift multi-select).
+          // Selection is handled on clip pointerdown (shift / alt multi-select).
+          return;
+        }
+        if (event.altKey) {
+          this.selectAllClipsOnTrack?.(trackId);
           return;
         }
         this.selectClip(null);

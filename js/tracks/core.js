@@ -39,6 +39,8 @@ export const Tracks = {
   selected: null,
   /** Clip ids multi-selected on the same track as `selected`. */
   selectedClipIds: [],
+  /** Anchor clip id for Shift range-select on a track. */
+  selectionAnchorId: null,
   clipMenu: null,
   clipMenuBound: false,
   clipDrag: null,

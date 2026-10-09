@@ -25,12 +25,24 @@ export const dragApi = {
     event.preventDefault();
     event.stopPropagation();
 
-    // Shift / Cmd on clip body: multi-select on the same track (no drag).
+    // Alt on clip body: select every clip on the track (left → right).
+    if (event.altKey && !event.target.closest(".track-clip-trim")) {
+      this.selectAllClipsOnTrack(trackId, clipId);
+      return;
+    }
+
+    // Shift on clip body: select contiguous range from anchor ↔ click
+    // (left→right or right→left). Cmd/Ctrl still toggles one clip.
     // Shift on trim edges still means stretch (handled below).
     if (
-      (event.shiftKey || event.metaKey) &&
+      event.shiftKey &&
+      !event.metaKey &&
       !event.target.closest(".track-clip-trim")
     ) {
+      this.selectClipRange(trackId, clipId);
+      return;
+    }
+    if (event.metaKey && !event.target.closest(".track-clip-trim")) {
       this.selectClip(trackId, clipId, { additive: true });
       return;
     }
