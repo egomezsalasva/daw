@@ -195,7 +195,8 @@ export const clipsApi = {
       if (select.value !== value) {
         select.value = value;
       }
-      select.disabled = !this.snapEnabled;
+      // Grid size is always available; snap toggle only affects magnetizing.
+      select.disabled = false;
     }
     // Refresh lane grid lines for the selected subdivision.
     syncPlayhead();
