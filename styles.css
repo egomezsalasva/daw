@@ -2317,6 +2317,20 @@ body.is-resizing-track-list {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: grab;
+  user-select: none;
+}
+
+.track-header.is-reordering .track-title,
+body.is-reordering-track .track-title {
+  cursor: grabbing;
+}
+
+.track-header.is-reordering {
+  opacity: 1;
+  background: #252525;
+  outline: 1px solid #555;
+  z-index: 2;
 }
 
 .track-volume {

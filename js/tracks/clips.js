@@ -3,6 +3,12 @@ import {
   mixMono,
   resolveTransients,
 } from "../audio.js";
+import {
+  detectKey,
+  formatKeyResult,
+  semitonesFromRate,
+  transposeKeyResult,
+} from "../key-detect.js";
 import { Sampler } from "../sampler/core.js";
 import { syncPlayhead, timelineEl } from "../timeline.js";
 import { Transport } from "../transport.js";
@@ -418,7 +424,12 @@ export const clipsApi = {
     back.setAttribute("role", "menuitem");
     back.dataset.action = "back";
     back.textContent = "Send to back";
-    menu.append(front, back);
+    const keyBtn = document.createElement("button");
+    keyBtn.type = "button";
+    keyBtn.setAttribute("role", "menuitem");
+    keyBtn.dataset.action = "detect-key";
+    keyBtn.textContent = "Detect key";
+    menu.append(front, back, keyBtn);
     menu.addEventListener("click", (event) => {
       const button = event.target.closest("[data-action]");
       if (!button) {
@@ -426,10 +437,15 @@ export const clipsApi = {
       }
       const trackId = menu.dataset.track;
       const clipId = menu.dataset.clip;
-      this.hideClipMenu();
       if (!trackId || !clipId) {
+        this.hideClipMenu();
         return;
       }
+      if (button.dataset.action === "detect-key") {
+        this.detectClipKey(trackId, clipId);
+        return;
+      }
+      this.hideClipMenu();
       if (button.dataset.action === "front") {
         this.bringClipToFront(trackId, clipId);
       } else if (button.dataset.action === "back") {
@@ -468,6 +484,14 @@ export const clipsApi = {
     const menu = this.ensureClipMenu();
     menu.dataset.track = String(trackId);
     menu.dataset.clip = String(clipId);
+    const keyButton = menu.querySelector('[data-action="detect-key"]');
+    if (keyButton) {
+      const clip = this.findClip(trackId, clipId);
+      const cached = clip?.detectedKey || null;
+      keyButton.disabled = false;
+      keyButton.textContent = cached ? `Key: ${cached}` : "Detect key";
+      keyButton.title = clip?.detectedKeyDetail || "";
+    }
     menu.hidden = false;
     menu.style.left = "0px";
     menu.style.top = "0px";
@@ -482,6 +506,72 @@ export const clipsApi = {
     if (this.clipMenu) {
       this.clipMenu.hidden = true;
     }
+  },
+  /** Average playback rate of the clip as heard on the timeline. */
+  clipPlaybackRate(clip) {
+    if (!clip?.buffer) {
+      return 1;
+    }
+    const srcSec = Math.max(0.001, Number(clip.duration) || 0);
+    const beats = Math.max(0.001, this.clipBeats(clip));
+    const destSec = beats * (60 / Math.max(1, Transport.bpm));
+    const rate = srcSec / destSec;
+    return Number.isFinite(rate) && rate > 0 ? rate : clip.rate || 1;
+  },
+
+  detectClipKey(trackId, clipId) {
+    const clip = this.findClip(trackId, clipId);
+    const menu = this.clipMenu;
+    const keyButton = menu?.querySelector('[data-action="detect-key"]');
+    if (!clip?.buffer) {
+      if (keyButton) {
+        keyButton.textContent = "No audio";
+      }
+      window.setTimeout(() => this.hideClipMenu(), 700);
+      return;
+    }
+    if (keyButton) {
+      keyButton.textContent = "Detecting…";
+      keyButton.disabled = true;
+    }
+    window.setTimeout(() => {
+      const sampleRate = clip.buffer.sampleRate;
+      const start = Math.max(
+        0,
+        Math.floor((Number(clip.offset) || 0) * sampleRate)
+      );
+      const end = Math.min(
+        clip.buffer.length,
+        Math.ceil(
+          (Number(clip.offset) || 0) * sampleRate +
+            Math.max(0, Number(clip.duration) || 0) * sampleRate
+        )
+      );
+      const source = detectKey(clip.buffer, start, end);
+      const playRate = this.clipPlaybackRate(clip);
+      const shift = semitonesFromRate(playRate);
+      const result = transposeKeyResult(source, shift);
+      let detail = formatKeyResult(result);
+      if (result?.sourceLabel && shift) {
+        detail = `${result.label} · from ${result.sourceLabel} @ ×${playRate.toFixed(2)}`;
+      }
+      if (result?.label) {
+        clip.detectedKey = result.label;
+        clip.detectedKeyDetail = detail;
+      }
+      if (keyButton) {
+        keyButton.disabled = false;
+        keyButton.textContent = result?.label
+          ? `Key: ${result.label}`
+          : "Detect key";
+        keyButton.title = detail;
+      }
+      const el = this.clipEl(trackId, clipId);
+      if (el && result?.label) {
+        el.title = detail;
+      }
+      window.setTimeout(() => this.hideClipMenu(), result?.label ? 1000 : 0);
+    }, 0);
   },
   nextClipZ(trackId) {
     let max = 0;
