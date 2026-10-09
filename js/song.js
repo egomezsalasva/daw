@@ -41,6 +41,17 @@ export const Song = {
         heights: { ...Tracks.heights },
         muted: { ...Tracks.muted },
         volumeDb: { ...Tracks.volumeDb },
+        inputMode: { ...Tracks.inputMode },
+        fxChains: Object.fromEntries(
+          Tracks.ids.map((id) => [
+            id,
+            (Tracks.fxChains?.[id] || []).map((entry) => ({
+              id: entry.id,
+              type: entry.type,
+              params: { ...(entry.params || {}) },
+            })),
+          ])
+        ),
         clips,
       },
     };

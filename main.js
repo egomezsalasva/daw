@@ -325,7 +325,7 @@ ipcMain.handle("song:save", async (_event, song) => {
       nextId: Math.max(1, Number(song?.tracks?.nextId) || 1),
       nextClip: Math.max(1, Number(song?.tracks?.nextClip) || 1),
       activeId: String(song?.tracks?.activeId || ""),
-      listWidth: Number(song?.tracks?.listWidth) || 128,
+      listWidth: Number(song?.tracks?.listWidth) || 180,
       heights:
         song?.tracks?.heights && typeof song.tracks.heights === "object"
           ? song.tracks.heights
@@ -589,7 +589,13 @@ app.whenReady().then(() => {
   installYoutubeEmbedReferer();
   session.defaultSession.setPermissionRequestHandler(
     (_webContents, permission, callback) => {
-      if (permission === "midi" || permission === "midiSysex") {
+      if (
+        permission === "midi" ||
+        permission === "midiSysex" ||
+        permission === "media" ||
+        permission === "microphone" ||
+        permission === "audioCapture"
+      ) {
         callback(true);
         return;
       }
@@ -598,7 +604,11 @@ app.whenReady().then(() => {
   );
   session.defaultSession.setPermissionCheckHandler(
     (_webContents, permission) =>
-      permission === "midi" || permission === "midiSysex"
+      permission === "midi" ||
+      permission === "midiSysex" ||
+      permission === "media" ||
+      permission === "microphone" ||
+      permission === "audioCapture"
   );
   createWindow();
 });

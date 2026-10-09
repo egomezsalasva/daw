@@ -1,6 +1,7 @@
 import { Tracks } from "./core.js";
 import { clipsApi } from "./clips.js";
 import { dragApi } from "./drag.js";
+import { fxApi } from "./fx.js";
 import { historyApi } from "./history.js";
 import { initApi } from "./init.js";
 import { lanesApi } from "./lanes.js";
@@ -14,6 +15,7 @@ Object.assign(
   clipsApi,
   dragApi,
   recordApi,
+  fxApi,
   historyApi,
   initApi
 );

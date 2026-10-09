@@ -37,10 +37,11 @@ export const lanesApi = {
     this.ids.forEach((id) => {
       const { header, lane } = this.els(id);
       const active = id === this.activeId;
-      header.classList.toggle("is-active", active);
-      lane.classList.toggle("is-active", active);
+      header?.classList.toggle("is-active", active);
+      lane?.classList.toggle("is-active", active);
     });
     this.syncRecordUi();
+    this.syncInputPanelMode?.();
   },
   toggleFold(trackId) {
     const { header, lane } = this.els(trackId);
@@ -229,6 +230,8 @@ export const lanesApi = {
     delete this.muted[id];
     delete this.volumeDb[id];
     delete this.trackGains[id];
+    delete this.inputMode?.[id];
+    delete this.fxChains?.[id];
     if (this.activeId === id) {
       this.setActive(this.ids[0]);
     }
@@ -381,13 +384,20 @@ export const lanesApi = {
         event.stopPropagation();
         this.remove(trackId);
       });
+    header.querySelector(".track-mode")?.addEventListener("click", (event) => {
+      event.stopPropagation();
+    });
+    header.querySelector(".track-mode")?.addEventListener("change", (event) => {
+      event.stopPropagation();
+      this.setTrackInputMode(trackId, event.target.value);
+    });
     this.bindVolumeKnob(trackId);
     this.bindReorder(trackId);
     [header, lane].forEach((el) => {
       el.addEventListener("click", (event) => {
         if (
           event.target.closest(
-            ".fold-button, .track-mute, .track-remove, .track-resize, .track-volume, .track-title"
+            ".fold-button, .track-mute, .track-remove, .track-resize, .track-volume, .track-title, .track-mode, .track-title-block"
           )
         ) {
           return;
@@ -453,9 +463,10 @@ export const lanesApi = {
     handle.addEventListener("pointerup", endResize);
     handle.addEventListener("pointercancel", endResize);
   },
-  headerMarkup(id, label) {
+  headerMarkup(id, label, mode = "sampler") {
     const safe = escapeHtml(label);
-    return `<button type="button" class="fold-button" data-track="${id}" aria-expanded="true" aria-label="Fold ${safe}"><span class="chevron" aria-hidden="true"></span></button><span class="track-title" title="Drag to reorder">${safe}</span><button type="button" class="knob track-volume" role="slider" aria-label="Volume ${safe}" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0" aria-valuetext="0 dB" title="Volume 0 dB"><span class="knob-face" aria-hidden="true"><span class="knob-tick"></span></span><span class="track-volume-tip" aria-hidden="true">0 dB</span></button><button type="button" class="track-mute" aria-label="Mute ${safe}" aria-pressed="false" title="Mute">M</button><button type="button" class="track-remove" aria-label="Remove ${safe}" title="Remove">×</button><span class="track-resize" data-track="${id}"></span>`;
+    const modeValue = mode === "audio" ? "audio" : "sampler";
+    return `<button type="button" class="fold-button" data-track="${id}" aria-expanded="true" aria-label="Fold ${safe}"><span class="chevron" aria-hidden="true"></span></button><div class="track-title-block"><span class="track-title" title="Drag to reorder">${safe}</span><select class="track-mode" aria-label="${safe} input mode" title="Sampler or Audio input"><option value="sampler"${modeValue === "sampler" ? " selected" : ""}>Sampler</option><option value="audio"${modeValue === "audio" ? " selected" : ""}>Audio</option></select></div><button type="button" class="knob track-volume" role="slider" aria-label="Volume ${safe}" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0" aria-valuetext="0 dB" title="Volume 0 dB"><span class="knob-face" aria-hidden="true"><span class="knob-tick"></span></span><span class="track-volume-tip" aria-hidden="true">0 dB</span></button><button type="button" class="track-mute" aria-label="Mute ${safe}" aria-pressed="false" title="Mute">M</button><button type="button" class="track-remove" aria-label="Remove ${safe}" title="Remove">×</button><span class="track-resize" data-track="${id}"></span>`;
   },
   add(title) {
     if (this.ids.length >= 16) {
@@ -466,6 +477,8 @@ export const lanesApi = {
     this.mountTrack(id, title || `Track ${id}`);
     this.heights[id] = 80;
     this.volumeDb[id] = 0;
+    this.inputMode[id] = "sampler";
+    this.fxChains[id] = [];
     this.clips[id] = [];
     this.applyHeight(id);
     this.setActive(id);
@@ -486,12 +499,28 @@ export const lanesApi = {
     if (!Number.isFinite(this.volumeDb[trackId])) {
       this.volumeDb[trackId] = 0;
     }
+    if (!this.inputMode) {
+      this.inputMode = {};
+    }
+    if (this.inputMode[trackId] !== "audio") {
+      this.inputMode[trackId] = this.inputMode[trackId] || "sampler";
+    }
+    if (!this.fxChains) {
+      this.fxChains = {};
+    }
+    if (!Array.isArray(this.fxChains[trackId])) {
+      this.fxChains[trackId] = [];
+    }
 
     const label = title || `Track ${trackId}`;
     const header = document.createElement("div");
     header.className = "track-header";
     header.dataset.track = trackId;
-    header.innerHTML = this.headerMarkup(trackId, label);
+    header.innerHTML = this.headerMarkup(
+      trackId,
+      label,
+      this.inputMode[trackId]
+    );
 
     const lane = document.createElement("div");
     lane.className = "track-lane";
@@ -533,13 +562,15 @@ export const lanesApi = {
     this.heights = {};
     this.muted = {};
     this.volumeDb = {};
+    this.inputMode = {};
+    this.fxChains = {};
     this.trackGains = {};
 
     this.nextId = Math.max(1, Number(tracks.nextId) || 1);
     this.nextClip = Math.max(1, Number(tracks.nextClip) || 1);
     this.listWidth = Math.max(
       96,
-      Math.min(320, Number(tracks.listWidth) || 128)
+      Math.min(320, Number(tracks.listWidth) || 180)
     );
     this.applyListWidth?.();
 
@@ -561,6 +592,9 @@ export const lanesApi = {
 
     const ids = tracks.ids.map(String).slice(0, 16);
     ids.forEach((id, index) => {
+      this.inputMode[id] =
+        tracks.inputMode?.[id] === "audio" ? "audio" : "sampler";
+      this.setFxChain?.(id, tracks.fxChains?.[id] || []);
       this.mountTrack(id, `Track ${index + 1}`);
       this.heights[id] = Math.max(40, Number(tracks.heights?.[id]) || 80);
       this.volumeDb[id] = this.clampVolumeDb(

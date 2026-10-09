@@ -145,7 +145,17 @@
             >
               <span class="chevron" aria-hidden="true"></span>
             </button>
-            <span class="track-title" title="Drag to reorder">Track 1</span>
+            <div class="track-title-block">
+              <span class="track-title" title="Drag to reorder">Track 1</span>
+              <select
+                class="track-mode"
+                aria-label="Track 1 input mode"
+                title="Sampler or Audio input"
+              >
+                <option value="sampler" selected>Sampler</option>
+                <option value="audio">Audio</option>
+              </select>
+            </div>
             <button
               type="button"
               class="knob track-volume"
@@ -191,7 +201,17 @@
             >
               <span class="chevron" aria-hidden="true"></span>
             </button>
-            <span class="track-title" title="Drag to reorder">Track 2</span>
+            <div class="track-title-block">
+              <span class="track-title" title="Drag to reorder">Track 2</span>
+              <select
+                class="track-mode"
+                aria-label="Track 2 input mode"
+                title="Sampler or Audio input"
+              >
+                <option value="sampler" selected>Sampler</option>
+                <option value="audio">Audio</option>
+              </select>
+            </div>
             <button
               type="button"
               class="knob track-volume"
@@ -1076,6 +1096,34 @@
                 </div>
               </div>
             </aside>
+          </div>
+        </div>
+        <div class="track-input-panel" id="trackInputPanel" hidden>
+          <div class="track-input-label">
+            <span class="track-input-kind">Audio</span>
+            <span class="track-input-name" id="trackInputName">Track 1</span>
+            <span class="track-input-hint">Mic / line · FX chain</span>
+          </div>
+          <div class="track-input-body">
+            <div class="track-fx" aria-label="Track effects chain">
+              <div class="fx-chain-head">
+                <span class="fx-label" id="fxChainTrackLabel">Track FX</span>
+              </div>
+              <div class="fx-chain" id="fxChain">
+                <div class="fx-chain-empty" id="fxChainEmpty">
+                  <button
+                    type="button"
+                    class="fx-add"
+                    id="fxAddFirst"
+                    title="Add effect"
+                  >
+                    +
+                  </button>
+                  <span class="fx-chain-hint">Add effect</span>
+                </div>
+                <div class="fx-chain-list" id="fxChainList" hidden></div>
+              </div>
+            </div>
           </div>
         </div>
         <div class="audio-browser" id="audioBrowser" hidden>

@@ -100,11 +100,16 @@ function chromaFromMono(samples, sampleRate) {
   let frames = 0;
   const step = Math.max(
     hop,
-    Math.floor(Math.max(0, samples.length - size) / Math.max(1, maxFrames - 1)) ||
-      hop
+    Math.floor(
+      Math.max(0, samples.length - size) / Math.max(1, maxFrames - 1)
+    ) || hop
   );
 
-  for (let pos = 0; pos + size <= samples.length && frames < maxFrames; pos += step) {
+  for (
+    let pos = 0;
+    pos + size <= samples.length && frames < maxFrames;
+    pos += step
+  ) {
     re.fill(0);
     im.fill(0);
     for (let i = 0; i < size; i += 1) {

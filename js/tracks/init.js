@@ -19,7 +19,9 @@ export const initApi = {
     document.getElementById("trackRecordMode").addEventListener("click", () => {
       this.toggleKeyRecordMode();
     });
+    this.bindFxChainUi?.();
     this.syncRecordUi();
+    this.syncInputPanelMode?.();
     window.addEventListener("pointermove", (event) => this.moveClipDrag(event));
     window.addEventListener("pointerup", (event) => this.endClipDrag(event));
     window.addEventListener("pointercancel", (event) =>

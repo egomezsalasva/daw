@@ -38,6 +38,50 @@ function subtractRanges(ranges, cutStart, cutEnd) {
 }
 
 export const recordApi = {
+  trackInputMode(trackId) {
+    const id = String(trackId);
+    return this.inputMode?.[id] === "audio" ? "audio" : "sampler";
+  },
+
+  isAudioTrack(trackId = this.activeId) {
+    return this.trackInputMode(trackId) === "audio";
+  },
+
+  setTrackInputMode(trackId, mode) {
+    const id = String(trackId);
+    const next = mode === "audio" ? "audio" : "sampler";
+    if (!this.inputMode) {
+      this.inputMode = {};
+    }
+    this.inputMode[id] = next;
+    const { header } = this.els(id);
+    const select = header?.querySelector(".track-mode");
+    if (select && select.value !== next) {
+      select.value = next;
+    }
+    if (String(this.activeId) === id) {
+      this.syncRecordUi();
+      this.syncInputPanelMode();
+    }
+  },
+
+  /** Show independent audio/FX panel; leave Sources/Sampler alone. */
+  syncInputPanelMode() {
+    const audio = this.isAudioTrack(this.activeId);
+    document
+      .querySelector(".sampler-rack")
+      ?.classList.toggle("is-track-input", audio);
+    document
+      .getElementById("trackInputPanel")
+      ?.toggleAttribute("hidden", !audio);
+    const name = document.getElementById("trackInputName");
+    if (name) {
+      const index = this.ids.indexOf(String(this.activeId));
+      name.textContent = index >= 0 ? `Track ${index + 1}` : "Input";
+    }
+    this.syncFxChainUi?.();
+  },
+
   startPlayback() {
     this.stopPlayback();
     const ctx = Sampler.context();
@@ -54,6 +98,12 @@ export const recordApi = {
       gain.gain.value = this.volumeGain(id);
       gain.connect(ctx.destination);
       this.trackGains[id] = gain;
+      const fx = this.buildFxGraph?.(id, ctx) || null;
+      if (fx) {
+        fx.output.connect(gain);
+        this.trackFxGraphs[id] = fx;
+      }
+      const dest = fx ? fx.input : gain;
       const trackClips = this.clips[id] || [];
       trackClips.forEach((clip) => {
         this.scheduleClipPlayback(clip, trackClips, {
@@ -62,7 +112,7 @@ export const recordApi = {
           beatNow,
           loopEnd,
           now,
-          dest: gain,
+          dest,
         });
       });
     });
@@ -172,6 +222,14 @@ export const recordApi = {
       source.disconnect();
     });
     this.playSources = [];
+    Object.values(this.trackFxGraphs || {}).forEach((graph) => {
+      try {
+        graph.dispose?.();
+      } catch {
+        // Already disposed.
+      }
+    });
+    this.trackFxGraphs = {};
     Object.values(this.trackGains).forEach((gain) => {
       try {
         gain.disconnect();
@@ -184,9 +242,19 @@ export const recordApi = {
 
   syncRecordUi() {
     const button = document.getElementById("trackRecord");
+    const audioTrack = this.isAudioTrack(this.activeId);
     if (button) {
       button.classList.toggle("is-recording", this.recording);
       button.setAttribute("aria-pressed", this.recording ? "true" : "false");
+      button.title = audioTrack
+        ? "Record mic / line input onto the active track"
+        : "Record sampler onto the active track";
+      button.setAttribute(
+        "aria-label",
+        audioTrack
+          ? "Record audio input onto the active track"
+          : "Record sampler onto the active track"
+      );
     }
     const modeButton = document.getElementById("trackRecordMode");
     if (modeButton) {
@@ -195,14 +263,22 @@ export const recordApi = {
         "aria-pressed",
         this.keyRecordMode ? "true" : "false"
       );
-      modeButton.disabled = this.recording;
+      // Key-drop mode only applies to sampler tracks.
+      modeButton.disabled = this.recording || audioTrack;
+      modeButton.hidden = audioTrack;
     }
     this.ids.forEach((id) => {
       const { header } = this.els(id);
-      header.classList.toggle(
+      header?.classList.toggle(
         "is-recording",
         this.recording && id === this.activeId
       );
+      header?.classList.toggle("is-audio-track", this.isAudioTrack(id));
+      const select = header?.querySelector(".track-mode");
+      if (select) {
+        select.disabled = this.recording && id === this.activeId;
+        select.value = this.trackInputMode(id);
+      }
     });
   },
 
@@ -226,6 +302,7 @@ export const recordApi = {
   markRecordHit() {
     if (
       !this.recording ||
+      this.isAudioTrack(this.activeId) ||
       this.keyRecordMode ||
       this.pendingCapture ||
       Transport.countInRemaining > 0 ||
@@ -245,6 +322,11 @@ export const recordApi = {
         // Already disconnected.
       }
       try {
+        this.inputSource?.disconnect(this.captureNode);
+      } catch {
+        // Already disconnected.
+      }
+      try {
         this.captureNode.disconnect();
       } catch {
         // Already disconnected.
@@ -259,6 +341,18 @@ export const recordApi = {
         // Already disconnected.
       }
       this.captureMute = null;
+    }
+    if (this.inputSource) {
+      try {
+        this.inputSource.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+      this.inputSource = null;
+    }
+    if (this.inputStream) {
+      this.inputStream.getTracks().forEach((track) => track.stop());
+      this.inputStream = null;
     }
   },
 
@@ -288,12 +382,60 @@ export const recordApi = {
     this.captureMute = mute;
   },
 
+  async beginInputCapture() {
+    const ctx = Sampler.context();
+    this.tearDownCapture();
+    this.pcmChunks = [];
+    this.recordFirstHitBeat = null;
+    this.recordFirstHitTime = null;
+    this.recordStartTime = ctx.currentTime;
+    this.recordStartBeat = Math.max(0, Transport.position);
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Audio input is not available");
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+      video: false,
+    });
+    const source = ctx.createMediaStreamSource(stream);
+    const processor = ctx.createScriptProcessor(4096, 1, 1);
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    processor.onaudioprocess = (event) => {
+      if (!this.captureNode) {
+        return;
+      }
+      const input = event.inputBuffer.getChannelData(0);
+      this.pcmChunks.push(new Float32Array(input));
+    };
+    source.connect(processor);
+    processor.connect(mute);
+    mute.connect(ctx.destination);
+    this.inputStream = stream;
+    this.inputSource = source;
+    this.captureNode = processor;
+    this.captureMute = mute;
+  },
+
   onCountInComplete() {
     if (!this.recording || !this.pendingCapture) {
       this.pendingCapture = false;
       return;
     }
     this.pendingCapture = false;
+    if (this.isAudioTrack(this.activeId)) {
+      this.beginInputCapture().catch((error) => {
+        this.recording = false;
+        this.syncRecordUi();
+        console.error(error);
+      });
+      return;
+    }
     if (!this.keyRecordMode) {
       this.beginCapture();
     }
@@ -305,6 +447,7 @@ export const recordApi = {
     this.recording = true;
     this.pendingCapture = false;
     this.recordStartBeat = Math.max(0, Transport.position);
+    const audioTrack = this.isAudioTrack(this.activeId);
 
     const useCountIn = Transport.metronome;
     if (useCountIn) {
@@ -318,7 +461,19 @@ export const recordApi = {
       if (Transport.state !== "playing") {
         Transport.play({ preservePosition: true });
       }
-      if (!this.keyRecordMode) {
+      if (audioTrack) {
+        try {
+          await this.beginInputCapture();
+        } catch (error) {
+          this.recording = false;
+          this.syncRecordUi();
+          window.alert(
+            error?.message ||
+              "Could not open mic/line input. Check Volt 276 permissions."
+          );
+          return;
+        }
+      } else if (!this.keyRecordMode) {
         this.beginCapture();
       }
     }
@@ -335,11 +490,12 @@ export const recordApi = {
       return;
     }
     const wasPending = this.pendingCapture || Transport.countInRemaining > 0;
+    const audioTrack = this.isAudioTrack(this.activeId);
     this.recording = false;
     this.pendingCapture = false;
     Transport.clearCountIn();
     this.syncRecordUi();
-    if (this.keyRecordMode) {
+    if (!audioTrack && this.keyRecordMode) {
       if (Transport.state === "playing") {
         this.startPlayback();
       }
@@ -347,6 +503,7 @@ export const recordApi = {
     }
     if (wasPending && !this.captureNode) {
       this.pcmChunks = [];
+      this.tearDownCapture();
       return;
     }
     this.finishCaptureRecord(this.recordStartBeat);
@@ -418,7 +575,7 @@ export const recordApi = {
       }
       return;
     }
-    if (!this.keyRecordMode || !buffer) {
+    if (this.isAudioTrack(this.activeId) || !this.keyRecordMode || !buffer) {
       this.markRecordHit();
       return;
     }

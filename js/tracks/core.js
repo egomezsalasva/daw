@@ -3,12 +3,18 @@ export const Tracks = {
   nextId: 3,
   nextClip: 1,
   activeId: "1",
-  listWidth: 128,
+  listWidth: 180,
   heights: { 1: 80, 2: 80 },
   muted: {},
   /** Volume in dB per track id (0 = unity). */
   volumeDb: { 1: 0, 2: 0 },
+  /** Per-track input: "sampler" | "audio" (mic/line). */
+  inputMode: { 1: "sampler", 2: "sampler" },
+  /** Per-track insert FX chain. */
+  fxChains: { 1: [], 2: [] },
   trackGains: {},
+  /** Active FX graphs during playback (for dispose). */
+  trackFxGraphs: {},
   clips: { 1: [], 2: [] },
   recording: false,
   /** Snap clip/playhead moves to the arrangement grid. */
@@ -26,6 +32,9 @@ export const Tracks = {
   pcmChunks: [],
   captureNode: null,
   captureMute: null,
+  /** MediaStream for mic/line audio recording. */
+  inputStream: null,
+  inputSource: null,
   playSources: [],
   selected: null,
   /** Clip ids multi-selected on the same track as `selected`. */

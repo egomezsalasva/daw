@@ -75,6 +75,14 @@ export const Rack = {
     if (audioFocus) {
       Library.syncMetaPanel();
     }
+    if (!Tracks.isAudioTrack?.(Tracks.activeId)) {
+      document
+        .querySelector(".sampler-rack")
+        ?.classList.remove("is-track-input");
+      document.getElementById("trackInputPanel")?.setAttribute("hidden", "");
+    } else {
+      Tracks.syncInputPanelMode?.();
+    }
   },
 
   maxHeight() {
