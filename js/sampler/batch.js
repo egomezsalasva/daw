@@ -268,7 +268,7 @@ export const batchApi = {
       } else {
         const label = this.batchKeyLabel();
         hint.textContent = label
-          ? `Press ${label} to play a random slice · press another key to reassign`
+          ? `Press ${label} to play a random slice`
           : "Press a letter or MIDI note to assign this batch";
       }
     }
