@@ -122,11 +122,53 @@ export const batchApi = {
     this.syncBatchUi();
     this.draw();
   },
+  /** Remove Pack letter/MIDI binding for the open batch (if any). */
+  unbindCurrentBatchKey() {
+    let removed = false;
+    const letter = this.batchLetter
+      ? String(this.batchLetter).toLowerCase()
+      : null;
+    if (letter && Pack.keys[letter]?.random) {
+      delete Pack.keys[letter];
+      removed = true;
+    }
+    if (this.batchMidi != null) {
+      const note = String(this.batchMidi);
+      if (Pack.midi[note]?.random) {
+        delete Pack.midi[note];
+        removed = true;
+      }
+    }
+    // Fallback: match by current starts (e.g. key set before batchLetter synced).
+    if (!removed && this.batchStarts.length >= 2) {
+      Object.keys(Pack.keys).forEach((key) => {
+        if (this.batchMatchesBinding(Pack.keys[key])) {
+          delete Pack.keys[key];
+          removed = true;
+        }
+      });
+      Object.keys(Pack.midi || {}).forEach((note) => {
+        if (this.batchMatchesBinding(Pack.midi[note])) {
+          delete Pack.midi[note];
+          removed = true;
+        }
+      });
+    }
+    if (removed) {
+      this.pullFromPack?.();
+      this.storeMap?.();
+    }
+    return removed;
+  },
+
   clearBatchStarts() {
+    this.unbindCurrentBatchKey();
     this.batchStarts = [];
     this.batchLetter = null;
     this.batchMidi = null;
     this.syncBatchUi();
+    this.syncLetterKeys?.();
+    this.syncMidiKeys?.();
     this.draw();
   },
   toggleBatchPanel() {
