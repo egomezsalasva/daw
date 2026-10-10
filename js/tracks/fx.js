@@ -291,7 +291,7 @@ export const fxApi = {
    * Build input→…→output graph for a track chain.
    * @returns {{ input: AudioNode, output: AudioNode, dispose: () => void } | null}
    */
-  buildFxGraph(trackId, ctx = Sampler.context()) {
+  buildFxGraph(trackId, ctx = Sampler.context(), { offline = false } = {}) {
     const chain = this.fxChain(trackId);
     if (!chain.length) {
       return null;
@@ -389,6 +389,10 @@ export const fxApi = {
         return;
       }
       if (module.type === "autotune") {
+        // ScriptProcessor does not run under OfflineAudioContext.
+        if (offline) {
+          return;
+        }
         const tune = createAutotuneNode(ctx, module);
         append(tune);
       }

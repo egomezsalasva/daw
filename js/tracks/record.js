@@ -175,7 +175,7 @@ export const recordApi = {
   scheduleClipPlayback(
     clip,
     trackClips,
-    { ctx, bpm, beatNow, loopEnd, now, dest }
+    { ctx, bpm, beatNow, loopEnd, now, dest, collect = true }
   ) {
     const points = this.clipWarpPoints(clip);
     const sr = clip.buffer.sampleRate;
@@ -210,7 +210,9 @@ export const recordApi = {
           const into = t * srcDur;
           source.start(now, srcStart + into, srcDur - into);
         }
-        this.playSources.push(source);
+        if (collect) {
+          this.playSources.push(source);
+        }
       });
     }
   },

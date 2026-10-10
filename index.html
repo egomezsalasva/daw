@@ -124,6 +124,13 @@
       <div class="song-actions">
         <button id="songSave" type="button" title="Save song">Save</button>
         <button id="songLoad" type="button" title="Load song">Load</button>
+        <button
+          id="songExportMp3"
+          type="button"
+          title="Download the loop/repeat section as MP3"
+        >
+          MP3
+        </button>
       </div>
       <div class="position" id="position" aria-live="polite">
         <span class="position-bars" id="positionBars">1.1</span>
@@ -1233,6 +1240,7 @@
         <div class="stem-split-bar" id="stemSplitBar"></div>
       </div>
     </dialog>
+    <script src="node_modules/lamejs/lame.min.js"></script>
     <script type="module" src="renderer.js"></script>
   </body>
 </html>
