@@ -4,7 +4,7 @@ import { dragApi } from "./drag.js";
 import { fxApi } from "./fx.js";
 import { historyApi } from "./history.js";
 import { initApi } from "./init.js";
-import { lanesApi } from "./lanes.js";
+import { lanesApi } from "./lanes/index.js";
 import { recordApi } from "./record.js";
 import { warpApi } from "./warp.js";
 
