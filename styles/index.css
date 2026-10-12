@@ -1,0 +1,14 @@
+/* DAW styles entry — import order matters. */
+@import "./base.css";
+@import "./rack.css";
+@import "./audio.css";
+@import "./audio-items.css";
+@import "./modals.css";
+@import "./samplette.css";
+@import "./samplette-transport.css";
+@import "./samplette-filters.css";
+@import "./arrangement.css";
+@import "./clips.css";
+@import "./sampler-shell.css";
+@import "./sampler-panel.css";
+@import "./keys-batch.css";

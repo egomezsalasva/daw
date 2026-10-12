@@ -1,0 +1,288 @@
+/* clips.css — lines 2650-2937 from former styles.css */
+.track-clip {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  overflow: hidden;
+  border: 1px solid #c45a4c;
+  border-radius: 3px;
+  background: #3a1816;
+  cursor: grab;
+}
+
+.track-clip.is-selected {
+  border-color: #e8d57a;
+  box-shadow: inset 0 0 0 1px #e8d57a;
+}
+
+.track-clip.is-dragging {
+  cursor: grabbing;
+  opacity: 0.92;
+}
+
+.track-clip-trim {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  z-index: 2;
+  cursor: ew-resize;
+}
+
+.track-clip.is-selected .track-clip-trim {
+  display: block;
+}
+
+.track-clip-trim.is-left {
+  left: 0;
+}
+
+.track-clip-trim.is-right {
+  right: 0;
+}
+
+body.is-dragging-clip {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.track-clip.is-over-marker {
+  cursor: grab;
+}
+
+body.is-dragging-clip-marker {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.track-clip canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.track-clip-remove {
+  display: none;
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 45%);
+  color: #c8c8c8;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.track-clip.is-selected .track-clip-remove {
+  display: flex;
+}
+
+.track-clip-remove:hover {
+  background: #3a1816;
+  color: #e85d4c;
+}
+
+.track-clip-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #1e1e1e;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+}
+
+.track-clip-menu[hidden] {
+  display: none;
+}
+
+.track-clip-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.track-clip-menu button:hover {
+  background: #2a2a2a;
+}
+
+.track-lane {
+  flex: 0 0 28px;
+  cursor: pointer;
+  background-color: #141414;
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--bar-width) - 1px),
+      #3a3a3a calc(var(--bar-width) - 1px),
+      #3a3a3a var(--bar-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--beat-width) - 1px),
+      #252525 calc(var(--beat-width) - 1px),
+      #252525 var(--beat-width)
+    );
+}
+
+.timeline-inner.show-eighths .track-lane {
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--bar-width) - 1px),
+      #3a3a3a calc(var(--bar-width) - 1px),
+      #3a3a3a var(--bar-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--beat-width) - 1px),
+      #252525 calc(var(--beat-width) - 1px),
+      #252525 var(--beat-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--eighth-width) - 1px),
+      #1c1c1c calc(var(--eighth-width) - 1px),
+      #1c1c1c var(--eighth-width)
+    );
+}
+
+/* Finer than 1/8 bar (1/16, 1/32, 1/64): extra snap lines, a bit brighter. */
+.timeline-inner.show-grid-sub .track-lane {
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--bar-width) - 1px),
+      #3a3a3a calc(var(--bar-width) - 1px),
+      #3a3a3a var(--bar-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--beat-width) - 1px),
+      #252525 calc(var(--beat-width) - 1px),
+      #252525 var(--beat-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--eighth-width) - 1px),
+      #1c1c1c calc(var(--eighth-width) - 1px),
+      #1c1c1c var(--eighth-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--grid-width) - 1px),
+      var(--grid-line) calc(var(--grid-width) - 1px),
+      var(--grid-line) var(--grid-width)
+    );
+}
+
+.loop-region {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgb(74 122 74 / 14%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.loop-bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 28px;
+  background: rgb(74 122 74 / 42%);
+  pointer-events: auto;
+  cursor: grab;
+  z-index: 3;
+}
+
+.loop-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.loop-handle.is-left {
+  left: 0;
+}
+
+.loop-handle.is-right {
+  right: 0;
+}
+
+body.is-dragging-loop {
+  cursor: ew-resize;
+  user-select: none;
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 12px;
+  margin-left: -5px;
+  background: transparent;
+  pointer-events: auto;
+  cursor: ew-resize;
+  z-index: 4;
+}
+
+.playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 1px;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 8px solid #e85d4c;
+}
+
+.playhead::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  background: #e85d4c;
+}
+
+body.is-seeking {
+  cursor: ew-resize;
+  user-select: none;
+}
+
+body.is-seeking .playhead {
+  cursor: ew-resize;
+}

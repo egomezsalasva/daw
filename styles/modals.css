@@ -1,0 +1,252 @@
+/* modals.css — lines 1119-1370 from former styles.css */
+.confirm-modal {
+  width: min(360px, calc(100% - 32px));
+  padding: 16px;
+  border: 1px solid #3a3a3a;
+  border-radius: 6px;
+  background: #1c1c1c;
+  color: #e8e8e8;
+}
+
+.confirm-modal::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.confirm-modal p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.confirm-actions button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.confirm-actions button:hover {
+  background: #353535;
+}
+
+.confirm-actions #confirmOk,
+.confirm-actions #packDeleteOk,
+.confirm-actions #packResetOk {
+  background: #3a1816;
+  border-color: #e85d4c;
+  color: #f2d2ce;
+}
+
+.confirm-actions #confirmOk:hover,
+.confirm-actions #packDeleteOk:hover,
+.confirm-actions #packResetOk:hover {
+  background: #4a201c;
+}
+
+.confirm-modal input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  margin: 0 0 14px;
+  padding: 0 8px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.confirm-modal input:focus {
+  outline: none;
+  border-color: #5a5a5a;
+}
+
+.pack-list {
+  max-height: 220px;
+  margin: 0 0 14px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pack-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: #c8c8c8;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pack-list li:hover {
+  background: #2a2a2a;
+}
+
+.pack-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nts-channels,
+.nts-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.nts-channel,
+.nts-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.nts-channel {
+  flex: 1;
+}
+
+.nts-channel.is-selected {
+  background: #3a3a3a;
+  color: #fff;
+}
+
+.nts-controls button {
+  width: 28px;
+}
+
+.pack-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pack-actions button {
+  flex: 1;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.pack-actions button:hover {
+  background: #353535;
+}
+
+.midi-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.midi-row #midiConnect {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.midi-row #midiConnect:hover {
+  background: #353535;
+}
+
+.midi-row #midiConnect.is-on {
+  border-color: #e85d4c;
+  color: #f2d2ce;
+}
+
+.midi-row #midiInput {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #1a1a1a;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 10px;
+}
+
+.midi-row #midiInput:disabled {
+  opacity: 0.55;
+}
+
+#midiStatus {
+  margin: 0;
+}
+
+.nts-controls button svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.nts-controls #ntsRefresh svg {
+  fill: none;
+}
+
+.nts-channel:hover:not(:disabled),
+.nts-controls button:hover:not(:disabled) {
+  background: #353535;
+}
+
+.nts-channel:disabled,
+.nts-controls button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.nts-controls #ntsPlay .icon-pause {
+  display: none;
+}
+
+.nts-controls #ntsPlay.is-active .icon-play {
+  display: none;
+}
+
+.nts-controls #ntsPlay.is-active .icon-pause {
+  display: block;
+}
+
+.nts-controls #ntsPlay.is-active,
+.sampler-transport #samplePlay.is-active {
+  background: #243324;
+  border-color: #4a7a4a;
+}
