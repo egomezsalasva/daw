@@ -5,7 +5,7 @@ import { fxApi } from "./fx/index.js";
 import { historyApi } from "./history.js";
 import { initApi } from "./init.js";
 import { lanesApi } from "./lanes/index.js";
-import { recordApi } from "./record.js";
+import { recordApi } from "./record/index.js";
 import { warpApi } from "./warp.js";
 
 Object.assign(
