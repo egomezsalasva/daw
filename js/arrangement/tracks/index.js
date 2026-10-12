@@ -1,5 +1,5 @@
 import { Tracks } from "./core.js";
-import { clipsApi } from "./clips.js";
+import { clipsApi } from "./clips/index.js";
 import { dragApi } from "./drag.js";
 import { fxApi } from "./fx.js";
 import { historyApi } from "./history.js";

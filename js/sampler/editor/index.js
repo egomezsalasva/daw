@@ -3,7 +3,7 @@ import { batchApi } from "./batch.js";
 import { contextApi } from "./context.js";
 import { drawApi } from "./draw.js";
 import { filterApi } from "./filter.js";
-import { keysApi } from "./keys.js";
+import { keysApi } from "./keys/index.js";
 import { loadApi } from "./load.js";
 import { mapApi } from "./map.js";
 import { playbackApi } from "./playback.js";
