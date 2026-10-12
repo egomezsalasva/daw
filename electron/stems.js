@@ -3,7 +3,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { projectRoot } = require("./paths");
-const { removeDir } = require("./fs-util");
+const { removeDir } = require("./removeDir");
 
 function stemsTempDir() {
   const dir = path.join(os.tmpdir(), "daw-stems");

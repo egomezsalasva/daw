@@ -1,7 +1,7 @@
 const { app } = require("electron");
 const fs = require("fs");
 const path = require("path");
-const { removeDir } = require("./fs-util");
+const { removeDir } = require("./removeDir");
 
 function songsDir() {
   const dir = path.join(app.getPath("userData"), "songs");

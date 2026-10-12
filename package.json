@@ -7,7 +7,6 @@
     "start": "electron .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "format": "prettier --write .",
     "pretty": "prettier --write .",
     "dist": "electron-builder --mac dmg"
   },
