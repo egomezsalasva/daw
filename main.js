@@ -40,6 +40,9 @@ function readIndex() {
     if (!Array.isArray(index.folders)) {
       index.folders = [];
     }
+    if (!Array.isArray(index.items)) {
+      index.items = [];
+    }
     if (!Number.isFinite(index.nextFolderId)) {
       index.nextFolderId = 1;
     }
@@ -58,12 +61,174 @@ function takeId(value) {
   return /^\d+$/.test(id) ? id : null;
 }
 
+/** Safe single path segment matching library folder/take names. */
+function sanitizeSegment(name) {
+  const cleaned = String(name || "")
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^\.+/, "")
+    .slice(0, 80);
+  return cleaned || "untitled";
+}
+
+function toPosixRel(rel) {
+  return String(rel || "")
+    .split(path.sep)
+    .join("/")
+    .replace(/^\/+/, "");
+}
+
+function absFromRel(rel) {
+  const parts = String(rel || "")
+    .split(/[/\\]/)
+    .filter(Boolean);
+  return path.join(libraryDir(), ...parts);
+}
+
+function folderNameChain(index, folderId) {
+  const byId = new Map(
+    (index.folders || []).map((folder) => [String(folder.id), folder])
+  );
+  const chain = [];
+  const seen = new Set();
+  let current = folderId ? byId.get(String(folderId)) : null;
+  while (current && !seen.has(String(current.id))) {
+    seen.add(String(current.id));
+    chain.unshift(sanitizeSegment(current.name));
+    current = current.parentId ? byId.get(String(current.parentId)) : null;
+  }
+  return chain;
+}
+
+function uniqueTakeRel(index, entry, claimed) {
+  const dirs = folderNameChain(index, entry.folderId);
+  const base = sanitizeSegment(entry.name || `Take ${entry.id}`);
+  let fileName = `${base}.wav`;
+  let rel = toPosixRel(path.join(...dirs, fileName));
+  if (claimed.has(rel)) {
+    fileName = `${base} [${entry.id}].wav`;
+    rel = toPosixRel(path.join(...dirs, fileName));
+  }
+  return rel;
+}
+
+function resolveExistingTakePath(entry) {
+  if (entry?.file) {
+    const current = absFromRel(entry.file);
+    if (fs.existsSync(current)) {
+      return current;
+    }
+  }
+  const flat = path.join(libraryDir(), `${entry.id}.wav`);
+  if (fs.existsSync(flat)) {
+    return flat;
+  }
+  return null;
+}
+
+function moveTakeFile(fromAbs, toAbs) {
+  if (!fromAbs || !toAbs) {
+    return false;
+  }
+  if (path.resolve(fromAbs) === path.resolve(toAbs)) {
+    return true;
+  }
+  fs.mkdirSync(path.dirname(toAbs), { recursive: true });
+  try {
+    fs.renameSync(fromAbs, toAbs);
+    return true;
+  } catch {
+    try {
+      fs.copyFileSync(fromAbs, toAbs);
+      fs.unlinkSync(fromAbs);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function pruneEmptyDirs(dir, { isRoot = true } = {}) {
+  if (!fs.existsSync(dir)) {
+    return;
+  }
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) {
+      continue;
+    }
+    if (entry.name === "." || entry.name === "..") {
+      continue;
+    }
+    pruneEmptyDirs(path.join(dir, entry.name), { isRoot: false });
+  }
+  if (isRoot) {
+    return;
+  }
+  try {
+    const left = fs.readdirSync(dir);
+    if (left.length === 0) {
+      fs.rmdirSync(dir);
+    }
+  } catch {
+    // Ignore.
+  }
+}
+
+function ensureLibraryFolderDirs(index) {
+  for (const folder of index.folders || []) {
+    const chain = folderNameChain(index, folder.id);
+    if (!chain.length) {
+      continue;
+    }
+    fs.mkdirSync(path.join(libraryDir(), ...chain), { recursive: true });
+  }
+}
+
+/** Move take WAVs into folder tree with human-readable names. */
+function syncLibraryLayout(index) {
+  ensureLibraryFolderDirs(index);
+  const claimed = new Set();
+  const ordered = [...(index.items || [])].sort(
+    (left, right) => Number(left.id) - Number(right.id)
+  );
+  let changed = false;
+  for (const entry of ordered) {
+    const rel = uniqueTakeRel(index, entry, claimed);
+    claimed.add(rel);
+    const toAbs = absFromRel(rel);
+    const fromAbs = resolveExistingTakePath(entry);
+    if (fromAbs) {
+      if (path.resolve(fromAbs) !== path.resolve(toAbs)) {
+        if (moveTakeFile(fromAbs, toAbs)) {
+          changed = true;
+        }
+      }
+    }
+    if (entry.file !== rel) {
+      entry.file = rel;
+      changed = true;
+    }
+  }
+  pruneEmptyDirs(libraryDir());
+  return changed;
+}
+
 ipcMain.handle("library:loadAll", async () => {
   const index = readIndex();
+  if (syncLibraryLayout(index)) {
+    writeIndex(index);
+  }
   const items = [];
   for (const entry of index.items) {
     try {
-      const wav = fs.readFileSync(path.join(libraryDir(), entry.file));
+      const wav = fs.readFileSync(absFromRel(entry.file));
       items.push({
         id: entry.id,
         name: entry.name,
@@ -91,8 +256,6 @@ ipcMain.handle("library:save", async (_event, item) => {
   if (!id || !item?.wav) {
     return;
   }
-  const file = `${id}.wav`;
-  fs.writeFileSync(path.join(libraryDir(), file), Buffer.from(item.wav));
   const index = readIndex();
   const previous = index.items.find((entry) => entry.id === id);
   index.items = index.items.filter((entry) => entry.id !== id);
@@ -109,7 +272,7 @@ ipcMain.handle("library:save", async (_event, item) => {
           Number.isFinite(Number(previous.recordedAt))
         ? Number(previous.recordedAt)
         : Date.now();
-  index.items.unshift({
+  const entry = {
     id,
     name: String(item.name || `Take ${id}`),
     duration: Number(item.duration) || 0,
@@ -117,13 +280,46 @@ ipcMain.handle("library:save", async (_event, item) => {
       item.folderId != null
         ? String(item.folderId)
         : previous?.folderId || null,
-    file,
+    file: previous?.file || `${id}.wav`,
     map:
       item.map && typeof item.map === "object" ? item.map : previous?.map || {},
     meta,
     recordedAt,
-  });
+  };
+  index.items.unshift(entry);
+  const claimed = new Set(
+    index.items
+      .filter((row) => row.id !== id)
+      .map((row) => toPosixRel(row.file))
+  );
+  const rel = uniqueTakeRel(index, entry, claimed);
+  const toAbs = absFromRel(rel);
+  fs.mkdirSync(path.dirname(toAbs), { recursive: true });
+  fs.writeFileSync(toAbs, Buffer.from(item.wav));
+  if (previous?.file && toPosixRel(previous.file) !== rel) {
+    const oldAbs = absFromRel(previous.file);
+    if (
+      path.resolve(oldAbs) !== path.resolve(toAbs) &&
+      fs.existsSync(oldAbs)
+    ) {
+      try {
+        fs.unlinkSync(oldAbs);
+      } catch {
+        // Ignore.
+      }
+    }
+  }
+  const flat = path.join(libraryDir(), `${id}.wav`);
+  if (path.resolve(flat) !== path.resolve(toAbs) && fs.existsSync(flat)) {
+    try {
+      fs.unlinkSync(flat);
+    } catch {
+      // Ignore.
+    }
+  }
+  entry.file = rel;
   index.nextId = Math.max(Number(index.nextId) || 1, Number(id) + 1);
+  pruneEmptyDirs(libraryDir());
   writeIndex(index);
   return { id, meta, recordedAt };
 });
@@ -141,6 +337,9 @@ ipcMain.handle("library:saveMeta", async (_event, item) => {
   if (item.map && typeof item.map === "object") {
     entry.map = item.map;
   }
+  if ("name" in item && item.name != null) {
+    entry.name = String(item.name);
+  }
   if ("folderId" in item) {
     entry.folderId = item.folderId != null ? String(item.folderId) : null;
   }
@@ -152,6 +351,7 @@ ipcMain.handle("library:saveMeta", async (_event, item) => {
     entry.recordedAt =
       Number.isFinite(ms) && ms > 0 ? ms : entry.recordedAt || Date.now();
   }
+  syncLibraryLayout(index);
   writeIndex(index);
   return {
     id,
@@ -166,7 +366,7 @@ ipcMain.handle("library:saveFolders", async (_event, payload) => {
     ? payload.folders
         .map((folder) => ({
           id: String(folder.id),
-          name: String(folder.name || "Folder").slice(0, 40),
+          name: String(folder.name || "Folder").slice(0, 60),
           parentId:
             folder.parentId != null && /^\d+$/.test(String(folder.parentId))
               ? String(folder.parentId)
@@ -178,6 +378,7 @@ ipcMain.handle("library:saveFolders", async (_event, payload) => {
     1,
     Number(payload?.nextFolderId) || index.nextFolderId || 1
   );
+  syncLibraryLayout(index);
   writeIndex(index);
 });
 
@@ -397,13 +598,23 @@ ipcMain.handle("library:remove", async (_event, value) => {
   const index = readIndex();
   const entry = index.items.find((item) => item.id === id);
   if (entry) {
-    try {
-      fs.unlinkSync(path.join(libraryDir(), entry.file));
-    } catch {
-      // Already gone.
+    const candidates = [
+      entry.file ? absFromRel(entry.file) : null,
+      path.join(libraryDir(), `${id}.wav`),
+    ];
+    for (const filePath of candidates) {
+      if (!filePath || !fs.existsSync(filePath)) {
+        continue;
+      }
+      try {
+        fs.unlinkSync(filePath);
+      } catch {
+        // Already gone.
+      }
     }
   }
   index.items = index.items.filter((item) => item.id !== id);
+  pruneEmptyDirs(libraryDir());
   writeIndex(index);
 });
 

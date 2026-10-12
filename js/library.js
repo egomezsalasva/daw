@@ -324,6 +324,7 @@ export const Library = {
     }
     window.daw?.library?.saveMeta({
       id: item.id,
+      name: item.name,
       map: item.map,
       folderId: item.folderId,
       meta: this.cloneMeta(item.meta),
