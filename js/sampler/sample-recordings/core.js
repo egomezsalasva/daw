@@ -2,11 +2,11 @@ export const SampleRecordings = {
   items: [],
   folders: [],
   selectedId: null,
-  /** @type {string[]} multi-selected takes */
+  /** @type {string[]} multi-selected sample recordings */
   selectedIds: [],
   /** @type {string[]} multi-selected folders */
   selectedFolderIds: [],
-  /** @type {{ kind: "take" | "folder", id: string } | null} */
+  /** @type {{ kind: "audioRecording" | "folder", id: string } | null} */
   selectionAnchor: null,
   nextId: 1,
   nextFolderId: 1,
@@ -16,10 +16,10 @@ export const SampleRecordings = {
   query: "",
   /** @type {string[]} folder ids drilled into (Miller path) */
   path: [],
-  dragTakeId: null,
+  dragSampleRecordingId: null,
   dragFolderId: null,
   /** @type {string[]} */
-  dragTakeIds: [],
+  dragSampleRecordingIds: [],
   /** @type {string[]} */
   dragFolderIds: [],
   /** Per-column widths keyed by folder id ("" = sample-recordings root, "search" = results). */

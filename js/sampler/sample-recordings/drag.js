@@ -2,8 +2,10 @@ import { SlicePack } from "../slice-pack/index.js";
 import { audioColumns } from "./dom.js";
 
 export const dragApi = {
-  moveToFolder(takeId, folderId, { silent = false } = {}) {
-    const item = this.items.find((entry) => entry.id === String(takeId));
+  moveToFolder(sampleRecordingId, folderId, { silent = false } = {}) {
+    const item = this.items.find(
+      (entry) => entry.id === String(sampleRecordingId)
+    );
     if (!item) {
       return false;
     }
@@ -35,7 +37,7 @@ export const dragApi = {
   },
 
   canAcceptDrop(targetFolderId) {
-    if (!this.dragTakeIds.length && !this.dragFolderIds.length) {
+    if (!this.dragSampleRecordingIds.length && !this.dragFolderIds.length) {
       return false;
     }
     const target =
@@ -57,17 +59,17 @@ export const dragApi = {
   },
 
   moveSelectionToFolder(targetFolderId) {
-    const takeIds = this.dragTakeIds.length
-      ? this.dragTakeIds.slice()
-      : this.dragTakeId
-        ? [this.dragTakeId]
+    const sampleRecordingIds = this.dragSampleRecordingIds.length
+      ? this.dragSampleRecordingIds.slice()
+      : this.dragSampleRecordingId
+        ? [this.dragSampleRecordingId]
         : [];
     const folderIds = this.dragFolderIds.length
       ? this.dragFolderIds.slice()
       : this.dragFolderId
         ? [this.dragFolderId]
         : [];
-    if (!takeIds.length && !folderIds.length) {
+    if (!sampleRecordingIds.length && !folderIds.length) {
       return;
     }
     if (!this.canAcceptDrop(targetFolderId)) {
@@ -87,7 +89,7 @@ export const dragApi = {
         changed = true;
       }
     });
-    takeIds.forEach((id) => {
+    sampleRecordingIds.forEach((id) => {
       if (this.moveToFolder(id, targetFolderId, { silent: true })) {
         changed = true;
       }
@@ -101,9 +103,9 @@ export const dragApi = {
   },
 
   clearDragState() {
-    this.dragTakeId = null;
+    this.dragSampleRecordingId = null;
     this.dragFolderId = null;
-    this.dragTakeIds = [];
+    this.dragSampleRecordingIds = [];
     this.dragFolderIds = [];
     audioColumns
       ?.querySelectorAll(
@@ -115,18 +117,20 @@ export const dragApi = {
   },
 
   acceptRecordingsDrag() {
-    return this.dragTakeIds.length > 0 || this.dragFolderIds.length > 0;
+    return (
+      this.dragSampleRecordingIds.length > 0 || this.dragFolderIds.length > 0
+    );
   },
 
-  beginDragFromTake(takeId) {
-    const id = String(takeId);
-    if (!this.isTakeSelected(id)) {
-      this.setTakeSelection([id], id);
+  beginDragFromSampleRecording(sampleRecordingId) {
+    const id = String(sampleRecordingId);
+    if (!this.isSampleRecordingSelected(id)) {
+      this.setSampleRecordingSelection([id], id);
       this.paintSelection();
     }
-    this.dragTakeId = id;
+    this.dragSampleRecordingId = id;
     this.dragFolderId = null;
-    this.dragTakeIds = this.selectedIds.map(String);
+    this.dragSampleRecordingIds = this.selectedIds.map(String);
     this.dragFolderIds = this.selectedFolderIds.map(String);
   },
 
@@ -139,18 +143,18 @@ export const dragApi = {
       this.paintSelection();
     }
     this.dragFolderId = id;
-    this.dragTakeId = null;
-    this.dragTakeIds = this.selectedIds.map(String);
+    this.dragSampleRecordingId = null;
+    this.dragSampleRecordingIds = this.selectedIds.map(String);
     this.dragFolderIds = this.selectedFolderIds.map(String);
   },
 
   markDraggingRows() {
-    const takes = new Set(this.dragTakeIds);
+    const sampleRecordings = new Set(this.dragSampleRecordingIds);
     const folders = new Set(this.dragFolderIds);
     audioColumns?.querySelectorAll(".audio-item").forEach((row) => {
       row.classList.toggle(
         "is-dragging",
-        takes.has(String(row.dataset.takeId))
+        sampleRecordings.has(String(row.dataset.sampleRecordingId))
       );
     });
     audioColumns?.querySelectorAll(".audio-folder-row").forEach((row) => {

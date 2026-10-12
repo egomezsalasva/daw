@@ -1,7 +1,7 @@
 import { encodeWav } from "../../shared/audio.js";
 import { SlicePack } from "../slice-pack/index.js";
 import { Sampler } from "../editor/core.js";
-import { ROOT, normalizeTakeMeta } from "./util.js";
+import { ROOT, normalizeSampleRecordingMeta } from "./util.js";
 
 export const persistApi = {
   add({
@@ -21,7 +21,7 @@ export const persistApi = {
     } else {
       const dayFolder = this.ensureDayFolder();
       parent = dayFolder?.id ?? ROOT;
-      // Open today's folder so the new take is visible at root.
+      // Open today's folder so the new sample recording is visible at root.
       if (dayFolder && !this.path.length) {
         this.path = [dayFolder.id];
       }
@@ -29,11 +29,11 @@ export const persistApi = {
     const item = {
       id: String(this.nextId),
       buffer,
-      name: `Take ${this.nextId} - ${name}`,
+      name: `Sample recording ${this.nextId} - ${name}`,
       peaks,
       duration,
       folderId: parent != null ? String(parent) : null,
-      meta: normalizeTakeMeta(meta),
+      meta: normalizeSampleRecordingMeta(meta),
       recordedAt: (() => {
         const ms = Number(recordedAt);
         return Number.isFinite(ms) && ms > 0 ? ms : Date.now();
@@ -50,7 +50,7 @@ export const persistApi = {
     };
     this.nextId += 1;
     this.items.unshift(item);
-    this.setTakeSelection([item.id], item.id);
+    this.setSampleRecordingSelection([item.id], item.id);
     this.render();
     this.persist(item);
     return item;
@@ -74,11 +74,11 @@ export const persistApi = {
     if (item?.map) {
       Sampler.applyMap(item.map);
     }
-    const working = this.takeWorkingBpm(item);
+    const working = this.sampleRecordingWorkingBpm(item);
     if (Number.isFinite(working) && working > 0) {
-      Sampler.takeBpm = working;
+      Sampler.sampleRecordingBpm = working;
     } else {
-      Sampler.takeBpm = null;
+      Sampler.sampleRecordingBpm = null;
     }
     Sampler.pullFromSlicePack();
     Sampler.syncBpmUi?.();
@@ -151,12 +151,12 @@ export const persistApi = {
   },
 
   /** Re-apply song meta after a Samplette record (and persist it). */
-  attachTakeMeta(id, meta, recordedAt = Date.now()) {
+  attachSampleRecordingMeta(id, meta, recordedAt = Date.now()) {
     const item = this.items.find((entry) => String(entry.id) === String(id));
     if (!item) {
       return null;
     }
-    const next = normalizeTakeMeta(meta);
+    const next = normalizeSampleRecordingMeta(meta);
     if (next) {
       item.meta = next;
     }
@@ -199,7 +199,7 @@ export const persistApi = {
           peaks: null,
           duration: entry.duration || buffer.duration,
           folderId: entry.folderId != null ? String(entry.folderId) : null,
-          meta: normalizeTakeMeta(entry.meta),
+          meta: normalizeSampleRecordingMeta(entry.meta),
           recordedAt:
             entry.recordedAt != null &&
             Number.isFinite(Number(entry.recordedAt))
@@ -208,14 +208,14 @@ export const persistApi = {
           map: entry.map || {},
         });
       } catch {
-        // Skip a take that no longer decodes.
+        // Skip a sample recording that no longer decodes.
       }
     }
     this.sanitizeTree();
     this.render();
     this.items.forEach((item) => {
       if (item.map) {
-        SlicePack.importTake(item.id, item.map, item.buffer);
+        SlicePack.importSampleRecording(item.id, item.map, item.buffer);
       }
     });
     if (this.items[0]) {

@@ -102,7 +102,7 @@ async function placeStems(stems, source) {
   }
 }
 
-export async function splitTake(item) {
+export async function splitSampleRecording(item) {
   if (!item?.buffer || splitting) {
     return;
   }

@@ -1,13 +1,13 @@
 import { audioColumns } from "./dom.js";
 
 export const selectionApi = {
-  setTakeSelection(takeIds, focusId = null) {
-    const ids = [...new Set(takeIds.map(String))];
+  setSampleRecordingSelection(sampleRecordingIds, focusId = null) {
+    const ids = [...new Set(sampleRecordingIds.map(String))];
     this.selectedIds = ids;
     this.selectedFolderIds = [];
     this.selectedId = focusId != null ? String(focusId) : ids[0] || null;
     this.selectionAnchor = this.selectedId
-      ? { kind: "take", id: this.selectedId }
+      ? { kind: "audioRecording", id: this.selectedId }
       : null;
   },
 
@@ -15,7 +15,7 @@ export const selectionApi = {
     if (!this.items.some((entry) => entry.id === String(id))) {
       return;
     }
-    this.setTakeSelection([id], id);
+    this.setSampleRecordingSelection([id], id);
     this.paintSelection();
   },
 
@@ -30,15 +30,15 @@ export const selectionApi = {
     if (!audioColumns) {
       return;
     }
-    const takes = new Set(this.selectedIds.map(String));
+    const sampleRecordings = new Set(this.selectedIds.map(String));
     if (this.selectedId != null) {
-      takes.add(String(this.selectedId));
+      sampleRecordings.add(String(this.selectedId));
     }
     const folders = new Set(this.selectedFolderIds.map(String));
     audioColumns.querySelectorAll(".audio-item").forEach((row) => {
       row.classList.toggle(
         "is-selected",
-        takes.has(String(row.dataset.takeId))
+        sampleRecordings.has(String(row.dataset.sampleRecordingId))
       );
     });
     audioColumns.querySelectorAll(".audio-folder-row").forEach((row) => {
@@ -57,7 +57,7 @@ export const selectionApi = {
     {
       shiftKey = false,
       altKey = false,
-      metaKey = false,
+      cmdKey = false,
       ctrlKey = false,
       openFolder = false,
     } = {}
@@ -76,7 +76,7 @@ export const selectionApi = {
         kind === "folder" &&
         !shiftKey &&
         !altKey &&
-        !metaKey &&
+        !cmdKey &&
         !ctrlKey
       ) {
         this.openFolder(entry.id, columnIndex);
@@ -90,13 +90,13 @@ export const selectionApi = {
     };
     const applyEntries = (rows, focus) => {
       this.selectedIds = rows
-        .filter((row) => row.kind === "take")
+        .filter((row) => row.kind === "audioRecording")
         .map((row) => row.id);
       this.selectedFolderIds = rows
         .filter((row) => row.kind === "folder")
         .map((row) => row.id);
       this.selectedId =
-        focus.kind === "take"
+        focus.kind === "audioRecording"
           ? focus.id
           : this.selectedIds[0] || this.selectedId;
       this.selectionAnchor = focus;
@@ -123,15 +123,15 @@ export const selectionApi = {
       return;
     }
 
-    if (altKey || metaKey || ctrlKey) {
+    if (altKey || cmdKey || ctrlKey) {
       const selected = [
         ...this.selectedFolderIds.map((folderId) => ({
           kind: "folder",
           id: String(folderId),
         })),
-        ...this.selectedIds.map((takeId) => ({
-          kind: "take",
-          id: String(takeId),
+        ...this.selectedIds.map((sampleRecordingId) => ({
+          kind: "audioRecording",
+          id: String(sampleRecordingId),
         })),
       ].filter(inColumn);
       const index = selected.findIndex((row) => this.entryKey(row) === key);
@@ -157,7 +157,7 @@ export const selectionApi = {
   },
 
   selectItem(item, columnIndex, modifiers = {}) {
-    this.selectEntry("take", item.id, columnIndex, modifiers);
+    this.selectEntry("audioRecording", item.id, columnIndex, modifiers);
   },
 
   selectFolder(folder, columnIndex, modifiers = {}) {
@@ -167,11 +167,11 @@ export const selectionApi = {
     });
   },
 
-  isTakeSelected(id) {
-    const takeId = String(id);
+  isSampleRecordingSelected(id) {
+    const sampleRecordingId = String(id);
     return (
-      this.selectedIds.map(String).includes(takeId) ||
-      String(this.selectedId) === takeId
+      this.selectedIds.map(String).includes(sampleRecordingId) ||
+      String(this.selectedId) === sampleRecordingId
     );
   },
 

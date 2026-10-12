@@ -42,7 +42,7 @@ export const randomApi = {
     return true;
   },
 
-  async openFromTakeMeta(meta) {
+  async openFromSampleRecordingMeta(meta) {
     const entry = this.sampleFromTakeMeta(meta);
     if (!entry) {
       return false;

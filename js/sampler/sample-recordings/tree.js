@@ -1,3 +1,5 @@
+import { Sampler } from "../editor/core.js";
+import { SlicePack } from "../slice-pack/index.js";
 import {
   audioColumns,
   confirmModal,
@@ -200,9 +202,11 @@ export const treeApi = {
     if (!folder) {
       return;
     }
-    const takes = this.itemsInFolderTree(folder.id);
-    for (const take of takes) {
-      const packs = await SlicePack.slicePacksUsingTake(take.id);
+    const sampleRecordings = this.itemsInFolderTree(folder.id);
+    for (const sampleRecording of sampleRecordings) {
+      const packs = await SlicePack.slicePacksUsingSampleRecording(
+        sampleRecording.id
+      );
       if (packs.length > 0) {
         const list =
           packs.length === 1
@@ -211,7 +215,7 @@ export const treeApi = {
               ? `${packs[0]} and ${packs[1]}`
               : `${packs.slice(0, -1).join(", ")}, and ${packs[packs.length - 1]}`;
         document.getElementById("clipLockedMessage").textContent =
-          `Can't delete ${folder.name}. ${take.name} is used by ${list}. Delete the slice pack first.`;
+          `Can't delete ${folder.name}. ${sampleRecording.name} is used by ${list}. Delete the slice pack first.`;
         document.getElementById("clipLockedModal").showModal();
         return;
       }
@@ -219,13 +223,13 @@ export const treeApi = {
     this.pendingRemoveId = null;
     this.pendingRemoveIds = null;
     this.pendingRemoveFolderId = folder.id;
-    const count = takes.length;
+    const count = sampleRecordings.length;
     confirmMessage.textContent =
       count === 0
         ? `Delete folder "${folder.name}"?`
         : count === 1
-          ? `Delete folder "${folder.name}" and the take inside?`
-          : `Delete folder "${folder.name}" and all ${count} recordings inside?`;
+          ? `Delete folder "${folder.name}" and the sample recording inside?`
+          : `Delete folder "${folder.name}" and all ${count} sample recordings inside?`;
     confirmModal.showModal();
   },
 
@@ -236,28 +240,39 @@ export const treeApi = {
       return;
     }
     const doomed = this.descendantFolderIds(id);
-    const takeIds = this.itemsInFolderTree(id).map((item) => item.id);
+    const sampleRecordingIds = this.itemsInFolderTree(id).map(
+      (item) => item.id
+    );
     let clearedSelection = false;
 
-    takeIds.forEach((takeId) => {
-      const index = this.items.findIndex((entry) => entry.id === takeId);
+    sampleRecordingIds.forEach((sampleRecordingId) => {
+      const index = this.items.findIndex(
+        (entry) => entry.id === sampleRecordingId
+      );
       if (index === -1) {
         return;
       }
       const [removed] = this.items.splice(index, 1);
-      SlicePack.dropTake(takeId);
-      if (Sampler.playBinding?.takeId === String(takeId)) {
+      SlicePack.dropSampleRecording(sampleRecordingId);
+      if (
+        Sampler.playBinding?.sampleRecordingId === String(sampleRecordingId)
+      ) {
         Sampler.stopPlayback();
       }
-      this.forget(takeId);
-      this.selectedIds = this.selectedIds.filter((entry) => entry !== takeId);
+      this.forget(sampleRecordingId);
+      this.selectedIds = this.selectedIds.filter(
+        (entry) => entry !== sampleRecordingId
+      );
       if (
-        this.selectionAnchor?.kind === "take" &&
-        this.selectionAnchor.id === takeId
+        this.selectionAnchor?.kind === "audioRecording" &&
+        this.selectionAnchor.id === sampleRecordingId
       ) {
         this.selectionAnchor = null;
       }
-      if (this.selectedId === takeId || Sampler.buffer === removed.buffer) {
+      if (
+        this.selectedId === sampleRecordingId ||
+        Sampler.buffer === removed.buffer
+      ) {
         clearedSelection = true;
         this.selectedId = null;
       }
@@ -343,7 +358,7 @@ export const treeApi = {
     return folderId ? this.childFolders(folderId) : [];
   },
 
-  /** Visual order in a column: folders first, then takes. */
+  /** Visual order in a column: folders first, then sample recordings. */
   entriesForColumn(columnIndex) {
     return [
       ...this.foldersForColumn(columnIndex).map((folder) => ({
@@ -351,7 +366,7 @@ export const treeApi = {
         id: String(folder.id),
       })),
       ...this.itemsForColumn(columnIndex).map((item) => ({
-        kind: "take",
+        kind: "audioRecording",
         id: String(item.id),
       })),
     ];

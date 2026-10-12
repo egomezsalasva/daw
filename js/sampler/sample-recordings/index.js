@@ -23,5 +23,5 @@ Object.assign(
 );
 
 export { SampleRecordings } from "./core.js";
-export { normalizeTakeMeta } from "./util.js";
+export { normalizeSampleRecordingMeta } from "./util.js";
 export { bindSampleRecordings } from "./bind.js";

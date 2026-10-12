@@ -1,3 +1,4 @@
+import { Sampler } from "../editor/core.js";
 import { SlicePack } from "../slice-pack/index.js";
 import { confirmModal, confirmMessage } from "./dom.js";
 
@@ -20,7 +21,7 @@ export const removeApi = {
 
     const locked = [];
     for (const id of unique) {
-      const packs = await SlicePack.slicePacksUsingTake(id);
+      const packs = await SlicePack.slicePacksUsingSampleRecording(id);
       if (packs.length > 0) {
         const item = this.items.find((entry) => entry.id === id);
         locked.push({ name: item?.name || id, packs });
@@ -37,7 +38,7 @@ export const removeApi = {
             : `${packs.slice(0, -1).join(", ")}, and ${packs[packs.length - 1]}`;
       const extra =
         locked.length > 1
-          ? ` (${locked.length - 1} more selected take${locked.length === 2 ? "" : "s"} also locked)`
+          ? ` (${locked.length - 1} more selected sample recording${locked.length === 2 ? "" : "s"} also locked)`
           : "";
       document.getElementById("clipLockedMessage").textContent =
         `Can't remove ${first.name}. It's used by ${list}. Delete the slice pack first.${extra}`;
@@ -50,8 +51,8 @@ export const removeApi = {
     this.pendingRemoveIds = unique;
     confirmMessage.textContent =
       unique.length === 1
-        ? `Remove ${this.items.find((entry) => entry.id === unique[0])?.name || "take"}?`
-        : `Remove ${unique.length} recordings?`;
+        ? `Remove ${this.items.find((entry) => entry.id === unique[0])?.name || "sample recording"}?`
+        : `Remove ${unique.length} sample recordings?`;
     confirmModal.showModal();
   },
 
@@ -65,8 +66,8 @@ export const removeApi = {
   },
 
   confirmRemove() {
-    const takeId = this.pendingRemoveId;
-    const takeIds = this.pendingRemoveIds;
+    const sampleRecordingId = this.pendingRemoveId;
+    const sampleRecordingIds = this.pendingRemoveIds;
     const folderId = this.pendingRemoveFolderId;
     this.pendingRemoveId = null;
     this.pendingRemoveIds = null;
@@ -78,12 +79,12 @@ export const removeApi = {
       this.deleteFolder(folderId);
       return;
     }
-    if (takeIds?.length) {
-      this.removeMany(takeIds);
+    if (sampleRecordingIds?.length) {
+      this.removeMany(sampleRecordingIds);
       return;
     }
-    if (takeId) {
-      this.remove(takeId);
+    if (sampleRecordingId) {
+      this.remove(sampleRecordingId);
     }
   },
 
@@ -96,8 +97,8 @@ export const removeApi = {
         return;
       }
       const [removed] = this.items.splice(index, 1);
-      SlicePack.dropTake(id);
-      if (Sampler.playBinding?.takeId === String(id)) {
+      SlicePack.dropSampleRecording(id);
+      if (Sampler.playBinding?.sampleRecordingId === String(id)) {
         Sampler.stopPlayback();
       }
       this.forget(id);

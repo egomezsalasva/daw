@@ -238,6 +238,7 @@ export const playbackApi = {
     this.playRange = range;
     this.playBinding = {
       start: range ? range.start : 0,
+      sampleRecordingId: takeId || SampleRecordings.selectedId,
       takeId: takeId || SampleRecordings.selectedId,
       pitched: Boolean(pitched),
       semitone,

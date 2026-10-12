@@ -26,7 +26,7 @@ export const metaPanelApi = {
       (entry) => String(entry.id) === String(this.selectedId)
     );
     if (!item) {
-      audioMeta.innerHTML = `<p class="audio-meta-empty">Select a take</p>`;
+      audioMeta.innerHTML = `<p class="audio-meta-empty">Select a sample recording</p>`;
       return;
     }
     const meta = item.meta || {};
@@ -60,14 +60,14 @@ export const metaPanelApi = {
       .join("");
     audioMeta.innerHTML = `${cover}
       <div class="audio-meta-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
-      <div class="audio-meta-take" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+      <div class="audio-meta-sample-recording" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
       ${openLink}
       <div class="audio-meta-body">${rows}</div>`;
   },
 
-  async openTakeInSamplette(takeId) {
+  async openSampleRecordingInSamplette(sampleRecordingId) {
     const item = this.items.find(
-      (entry) => String(entry.id) === String(takeId)
+      (entry) => String(entry.id) === String(sampleRecordingId)
     );
     if (!item?.meta?.youtubeId) {
       return;
@@ -75,6 +75,6 @@ export const metaPanelApi = {
     Rack.setTab("sources");
     Rack.setSource("samplette");
     const { Samplette } = await import("../samplette/index.js");
-    await Samplette.openFromTakeMeta(item.meta);
+    await Samplette.openFromSampleRecordingMeta(item.meta);
   },
 };

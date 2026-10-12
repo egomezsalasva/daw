@@ -221,7 +221,7 @@ export const recordApi = {
     if (item?.id) {
       const { SampleRecordings } =
         await import("../sample-recordings/index.js");
-      SampleRecordings.attachTakeMeta(item.id, meta, recordedAt);
+      SampleRecordings.attachSampleRecordingMeta(item.id, meta, recordedAt);
     }
     if (sampletteTime) {
       sampletteTime.textContent = "";

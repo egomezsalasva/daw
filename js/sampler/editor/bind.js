@@ -230,7 +230,10 @@ export function bindSampler() {
       Sampler.syncBpmUi();
       return;
     }
-    SampleRecordings.setTakeBpm(SampleRecordings.selectedId, sampleBpm.value);
+    SampleRecordings.setSampleRecordingBpm(
+      SampleRecordings.selectedId,
+      sampleBpm.value
+    );
   });
   sampleBpm?.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") {
@@ -243,7 +246,7 @@ export function bindSampler() {
     if (!SampleRecordings.selectedId) {
       return;
     }
-    SampleRecordings.resetTakeBpm(SampleRecordings.selectedId);
+    SampleRecordings.resetSampleRecordingBpm(SampleRecordings.selectedId);
   });
 
   new ResizeObserver(() => {

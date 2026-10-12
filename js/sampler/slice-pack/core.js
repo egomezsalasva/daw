@@ -59,8 +59,13 @@ export const slicePackCoreApi = {
   },
 
   bindingShape(binding) {
+    const sampleRecordingId = String(
+      binding.sampleRecordingId ?? binding.takeId
+    );
     const shape = {
-      takeId: String(binding.takeId),
+      sampleRecordingId,
+      // Legacy alias for older pack JSON / callers.
+      takeId: sampleRecordingId,
       start: Number(binding.start),
       end: Number(binding.end),
       semitone: Number(binding.semitone) || 0,

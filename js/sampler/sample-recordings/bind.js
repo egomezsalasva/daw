@@ -30,7 +30,9 @@ export function bindSampleRecordings() {
     if (!button) {
       return;
     }
-    SampleRecordings.openTakeInSamplette(button.dataset.openSamplette);
+    SampleRecordings.openSampleRecordingInSamplette(
+      button.dataset.openSamplette
+    );
   });
   document.getElementById("folderCancel")?.addEventListener("click", () => {
     SampleRecordings.createTargetParent = undefined;

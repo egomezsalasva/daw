@@ -1,5 +1,7 @@
+import { formatSeconds } from "../../shared/util.js";
 import { Sampler } from "../editor/core.js";
 import { samplerTime } from "../editor/dom.js";
+import { Rack } from "../rack.js";
 import { ROOT } from "./util.js";
 
 export const samplerApi = {
@@ -32,7 +34,7 @@ export const samplerApi = {
       return;
     }
     this.stash();
-    this.setTakeSelection([item.id], item.id);
+    this.setSampleRecordingSelection([item.id], item.id);
     Sampler.stopPlayback();
     Sampler.buffer = item.buffer;
     Sampler.sampleName = item.name;

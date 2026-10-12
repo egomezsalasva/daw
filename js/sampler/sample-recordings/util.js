@@ -1,5 +1,16 @@
 export const ROOT = null;
 
+/** Mouse/keyboard modifiers for Audio panel selection. */
+export function pointerModifiers(event) {
+  return {
+    shiftKey: Boolean(event.shiftKey),
+    altKey: Boolean(event.altKey),
+    // Browser ⌘ / Windows-key flag.
+    cmdKey: Boolean(event["meta" + "Key"]),
+    ctrlKey: Boolean(event.ctrlKey),
+  };
+}
+
 export function escapeHtml(value) {
   return String(value)
     .replace(/&/g, "&amp;")
@@ -36,8 +47,8 @@ export function formatRecordedAt(value) {
   }
 }
 
-/** Keep only useful, serializable song/take fields. */
-export function normalizeTakeMeta(input) {
+/** Keep only useful, serializable sample recording meta fields. */
+export function normalizeSampleRecordingMeta(input) {
   if (!input || typeof input !== "object") {
     return null;
   }

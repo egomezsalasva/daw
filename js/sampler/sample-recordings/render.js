@@ -1,8 +1,15 @@
 import { Sampler } from "../editor/core.js";
-import { splitTake } from "../stems.js";
+import { splitSampleRecording } from "../stems.js";
 import { formatSeconds } from "../../shared/util.js";
 import { audioColumns, audioEmpty } from "./dom.js";
-import { ROOT, FOLDER_ICON, AUDIO_ICON, rowIcon, binButton } from "./util.js";
+import {
+  ROOT,
+  FOLDER_ICON,
+  AUDIO_ICON,
+  rowIcon,
+  binButton,
+  pointerModifiers,
+} from "./util.js";
 
 export const renderApi = {
   captureScroll() {
@@ -74,29 +81,26 @@ export const renderApi = {
       if (event.button !== 0 || event.target.closest("button, input")) {
         return;
       }
+      const mods = pointerModifiers(event);
       const modified =
-        event.shiftKey || event.altKey || event.metaKey || event.ctrlKey;
+        mods.shiftKey || mods.altKey || mods.cmdKey || mods.ctrlKey;
       if (modified) {
         event.preventDefault();
         ignoreClick = true;
-        this.selectFolder(folder, columnIndex, {
-          shiftKey: event.shiftKey,
-          altKey: event.altKey,
-          metaKey: event.metaKey,
-          ctrlKey: event.ctrlKey,
-        });
+        this.selectFolder(folder, columnIndex, mods);
       }
     });
     row.addEventListener("click", (event) => {
       if (event.target.closest("button, input")) {
         return;
       }
+      const mods = pointerModifiers(event);
       if (
         ignoreClick ||
-        event.shiftKey ||
-        event.altKey ||
-        event.metaKey ||
-        event.ctrlKey
+        mods.shiftKey ||
+        mods.altKey ||
+        mods.cmdKey ||
+        mods.ctrlKey
       ) {
         ignoreClick = false;
         event.preventDefault();
@@ -105,12 +109,13 @@ export const renderApi = {
       this.selectFolder(folder, columnIndex);
     });
     row.addEventListener("dragstart", (event) => {
+      const mods = pointerModifiers(event);
       if (
         event.target.closest("button, input") ||
-        event.shiftKey ||
-        event.altKey ||
-        event.metaKey ||
-        event.ctrlKey ||
+        mods.shiftKey ||
+        mods.altKey ||
+        mods.cmdKey ||
+        mods.ctrlKey ||
         ignoreClick
       ) {
         event.preventDefault();
@@ -156,8 +161,8 @@ export const renderApi = {
     const row = document.createElement("li");
     row.className = "audio-item";
     row.draggable = true;
-    row.dataset.takeId = item.id;
-    if (this.isTakeSelected(item.id)) {
+    row.dataset.sampleRecordingId = item.id;
+    if (this.isSampleRecordingSelected(item.id)) {
       row.classList.add("is-selected");
     }
     const title = document.createElement("span");
@@ -172,7 +177,7 @@ export const renderApi = {
     split.addEventListener("click", (event) => {
       event.stopPropagation();
       this.highlight(item.id);
-      splitTake(item);
+      splitSampleRecording(item);
     });
     const bin = binButton({
       className: "audio-item-remove",
@@ -191,29 +196,26 @@ export const renderApi = {
       if (event.button !== 0 || event.target.closest("button")) {
         return;
       }
+      const mods = pointerModifiers(event);
       const modified =
-        event.shiftKey || event.altKey || event.metaKey || event.ctrlKey;
+        mods.shiftKey || mods.altKey || mods.cmdKey || mods.ctrlKey;
       if (modified) {
         event.preventDefault();
         ignoreClick = true;
-        this.selectItem(item, columnIndex, {
-          shiftKey: event.shiftKey,
-          altKey: event.altKey,
-          metaKey: event.metaKey,
-          ctrlKey: event.ctrlKey,
-        });
+        this.selectItem(item, columnIndex, mods);
       }
     });
     row.addEventListener("click", (event) => {
       if (event.target.closest("button")) {
         return;
       }
+      const mods = pointerModifiers(event);
       if (
         ignoreClick ||
-        event.shiftKey ||
-        event.altKey ||
-        event.metaKey ||
-        event.ctrlKey
+        mods.shiftKey ||
+        mods.altKey ||
+        mods.cmdKey ||
+        mods.ctrlKey
       ) {
         ignoreClick = false;
         event.preventDefault();
@@ -228,17 +230,18 @@ export const renderApi = {
       this.openInSampler(item.id);
     });
     row.addEventListener("dragstart", (event) => {
+      const mods = pointerModifiers(event);
       if (
-        event.shiftKey ||
-        event.altKey ||
-        event.metaKey ||
-        event.ctrlKey ||
+        mods.shiftKey ||
+        mods.altKey ||
+        mods.cmdKey ||
+        mods.ctrlKey ||
         ignoreClick
       ) {
         event.preventDefault();
         return;
       }
-      this.beginDragFromTake(item.id);
+      this.beginDragFromSampleRecording(item.id);
       this.markDraggingRows();
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", item.id);

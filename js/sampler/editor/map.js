@@ -63,7 +63,7 @@ export const mapApi = {
         ])
       ),
     };
-    const bpm = Number(this.takeBpm);
+    const bpm = Number(this.sampleRecordingBpm);
     if (Number.isFinite(bpm) && bpm > 0) {
       map.bpm = bpm;
     }
@@ -74,8 +74,10 @@ export const mapApi = {
       return;
     }
     const mappedBpm = Number(map.bpm);
-    this.takeBpm =
-      Number.isFinite(mappedBpm) && mappedBpm > 0 ? mappedBpm : this.takeBpm;
+    this.sampleRecordingBpm =
+      Number.isFinite(mappedBpm) && mappedBpm > 0
+        ? mappedBpm
+        : this.sampleRecordingBpm;
     this.transientStep = Math.min(
       3,
       Math.max(1, Number(map.transientStep) || 1)
@@ -132,10 +134,10 @@ export const mapApi = {
       (entry) => String(entry.id) === String(SampleRecordings.selectedId)
     );
     const bpm =
-      Number(this.takeBpm) > 0
-        ? Number(this.takeBpm)
-        : SampleRecordings.takeWorkingBpm?.(item);
-    const original = SampleRecordings.takeOriginalBpm?.(item);
+      Number(this.sampleRecordingBpm) > 0
+        ? Number(this.sampleRecordingBpm)
+        : SampleRecordings.sampleRecordingWorkingBpm?.(item);
+    const original = SampleRecordings.sampleRecordingOriginalBpm?.(item);
     const formatBpm = (value) =>
       Number.isInteger(value)
         ? String(value)

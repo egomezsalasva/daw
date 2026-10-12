@@ -120,18 +120,19 @@ export const slicePackPersistUiApi = {
     }
   },
 
-  takeInKeys(takeId, keys) {
-    const id = String(takeId);
-    return Object.values(keys || {}).some(
-      (binding) => String(binding.takeId) === id
-    );
+  sampleRecordingInKeys(sampleRecordingId, keys) {
+    const id = String(sampleRecordingId);
+    return Object.values(keys || {}).some((binding) => {
+      const bindingId = binding.sampleRecordingId ?? binding.takeId;
+      return String(bindingId) === id;
+    });
   },
 
-  async slicePacksUsingTake(takeId) {
+  async slicePacksUsingSampleRecording(sampleRecordingId) {
     const names = [];
     if (
-      this.takeInKeys(takeId, this.keys) ||
-      this.takeInKeys(takeId, this.midi)
+      this.sampleRecordingInKeys(sampleRecordingId, this.keys) ||
+      this.sampleRecordingInKeys(sampleRecordingId, this.midi)
     ) {
       names.push(this.name || "the current pack");
     }
@@ -145,8 +146,8 @@ export const slicePackPersistUiApi = {
       }
       const data = await window.daw.slicePack.load(name);
       if (
-        this.takeInKeys(takeId, data?.keys) ||
-        this.takeInKeys(takeId, data?.midi)
+        this.sampleRecordingInKeys(sampleRecordingId, data?.keys) ||
+        this.sampleRecordingInKeys(sampleRecordingId, data?.midi)
       ) {
         names.push(name);
       }

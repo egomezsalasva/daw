@@ -5,6 +5,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "format": "prettier --write .",
     "pretty": "prettier --write .",
     "dist": "electron-builder --mac dmg"
@@ -30,6 +32,7 @@
   "devDependencies": {
     "electron": "^33.2.1",
     "electron-builder": "^26.15.3",
+    "happy-dom": "^21.0.1",
     "prettier": "^3.9.6",
     "vitest": "^5.0.4"
   },

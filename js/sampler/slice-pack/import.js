@@ -18,7 +18,7 @@ export const slicePackImportApi = {
     return binding;
   },
 
-  importTake(takeId, map, buffer) {
+  importSampleRecording(sampleRecordingId, map, buffer) {
     const ranges = buffer
       ? Sampler.rangesFromMap(buffer, map)
       : Sampler.sliceRanges();
@@ -41,7 +41,7 @@ export const slicePackImportApi = {
       list.forEach((sample) => batchStarts.add(sample));
       this.keys[key] = this.attachFilter(
         {
-          takeId: String(takeId),
+          takeId: String(sampleRecordingId),
           start: list[0],
           end: endOf(list[0]),
           starts: list,
@@ -69,7 +69,7 @@ export const slicePackImportApi = {
       list.forEach((sample) => batchStarts.add(sample));
       this.midi[key] = this.attachFilter(
         {
-          takeId: String(takeId),
+          takeId: String(sampleRecordingId),
           start: list[0],
           end: endOf(list[0]),
           starts: list,
@@ -96,7 +96,7 @@ export const slicePackImportApi = {
       }
       this.keys[key] = this.attachFilter(
         {
-          takeId: String(takeId),
+          takeId: String(sampleRecordingId),
           start: sample,
           end: endOf(sample),
           semitone: 0,
@@ -115,7 +115,7 @@ export const slicePackImportApi = {
       const sample = Number(binding.start);
       this.keys[key] = this.attachFilter(
         {
-          takeId: String(takeId),
+          takeId: String(sampleRecordingId),
           start: sample,
           end: endOf(sample),
           semitone: Number(binding.semitone) || 0,
@@ -138,7 +138,7 @@ export const slicePackImportApi = {
       }
       this.midi[key] = this.attachFilter(
         {
-          takeId: String(takeId),
+          takeId: String(sampleRecordingId),
           start: sample,
           end: endOf(sample),
           semitone: 0,
@@ -157,7 +157,7 @@ export const slicePackImportApi = {
       const sample = Number(binding.start);
       this.midi[key] = this.attachFilter(
         {
-          takeId: String(takeId),
+          takeId: String(sampleRecordingId),
           start: sample,
           end: endOf(sample),
           semitone: Number(binding.semitone) || 0,
@@ -217,8 +217,8 @@ export const slicePackImportApi = {
     Object.values(this.midi).forEach(update);
   },
 
-  dropTake(takeId) {
-    const id = String(takeId);
+  dropSampleRecording(sampleRecordingId) {
+    const id = String(sampleRecordingId);
     Object.keys(this.keys).forEach((letter) => {
       if (this.keys[letter].takeId === id) {
         delete this.keys[letter];

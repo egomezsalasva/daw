@@ -1,10 +1,12 @@
 import { resampleBuffer } from "../../shared/audio.js";
-import { SlicePack } from "../slice-pack/index.js";
+import { formatSeconds } from "../../shared/util.js";
 import { Sampler } from "../editor/core.js";
+import { samplerTime } from "../editor/dom.js";
+import { SlicePack } from "../slice-pack/index.js";
 
 export const bpmApi = {
-  /** Source tempo from take meta (unchanged by sampler retargets). */
-  takeOriginalBpm(item) {
+  /** Source tempo from sample recording meta (unchanged by sampler retargets). */
+  sampleRecordingOriginalBpm(item) {
     if (!item) {
       return null;
     }
@@ -13,7 +15,7 @@ export const bpmApi = {
   },
 
   /** Working tempo for the loaded buffer (map), falling back to source meta. */
-  takeWorkingBpm(item) {
+  sampleRecordingWorkingBpm(item) {
     if (!item) {
       return null;
     }
@@ -21,18 +23,18 @@ export const bpmApi = {
     if (Number.isFinite(mapped) && mapped > 0) {
       return mapped;
     }
-    return this.takeOriginalBpm(item);
+    return this.sampleRecordingOriginalBpm(item);
   },
 
-  async resetTakeBpm(takeId) {
+  async resetSampleRecordingBpm(sampleRecordingId) {
     const item = this.items.find(
-      (entry) => String(entry.id) === String(takeId)
+      (entry) => String(entry.id) === String(sampleRecordingId)
     );
-    const original = this.takeOriginalBpm(item);
+    const original = this.sampleRecordingOriginalBpm(item);
     if (!original) {
       return false;
     }
-    return this.setTakeBpm(takeId, original);
+    return this.setSampleRecordingBpm(sampleRecordingId, original);
   },
 
   scaleSampleIndex(sample, ratio, maxSample) {
@@ -65,7 +67,7 @@ export const bpmApi = {
     return next;
   },
 
-  scaleTakeMap(map, ratio, maxSample) {
+  scaleSampleRecordingMap(map, ratio, maxSample) {
     const source = map && typeof map === "object" ? map : {};
     const pitchKeys = {};
     Object.entries(source.pitchKeys || {}).forEach(([letter, binding]) => {
@@ -130,17 +132,17 @@ export const bpmApi = {
    * Retarget the loaded sample to a new BPM from the Sampler tab.
    * Source meta tempo is left unchanged; working BPM is stored on the map.
    */
-  async setTakeBpm(takeId, nextBpm) {
+  async setSampleRecordingBpm(sampleRecordingId, nextBpm) {
     if (this.bpmBusy) {
       return false;
     }
     const item = this.items.find(
-      (entry) => String(entry.id) === String(takeId)
+      (entry) => String(entry.id) === String(sampleRecordingId)
     );
     if (!item?.buffer) {
       return false;
     }
-    const oldBpm = this.takeWorkingBpm(item);
+    const oldBpm = this.sampleRecordingWorkingBpm(item);
     const newBpm = Number(nextBpm);
     if (!Number.isFinite(oldBpm) || oldBpm <= 0) {
       return false;
@@ -168,7 +170,11 @@ export const bpmApi = {
     try {
       const newBuffer = await resampleBuffer(item.buffer, playRate);
       const maxSample = Math.max(0, newBuffer.length - 1);
-      const scaledMap = this.scaleTakeMap(map, sampleRatio, maxSample);
+      const scaledMap = this.scaleSampleRecordingMap(
+        map,
+        sampleRatio,
+        maxSample
+      );
       const rounded =
         Math.abs(newBpm - Math.round(newBpm)) < 0.05
           ? Math.round(newBpm)
@@ -184,14 +190,14 @@ export const bpmApi = {
       if (selected) {
         Sampler.stopPlayback();
         Sampler.buffer = newBuffer;
-        Sampler.takeBpm = rounded;
+        Sampler.sampleRecordingBpm = rounded;
         Sampler.cachedPeaks = null;
         Sampler.previewPeaks = null;
         Sampler.preferSample = true;
         samplerTime.textContent = formatSeconds(item.duration);
         Sampler.showRecorded();
       }
-      SlicePack.importTake(item.id, scaledMap, newBuffer);
+      SlicePack.importSampleRecording(item.id, scaledMap, newBuffer);
       this.persist(item);
       return true;
     } catch (error) {
