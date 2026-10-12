@@ -167,13 +167,8 @@ window.addEventListener(
 
     const letter = event.key.toLowerCase();
     if (letter.length === 1 && letter >= "a" && letter <= "z") {
-      if (Sampler.tryAssignLetter?.(letter)) {
-        event.preventDefault();
-        return;
-      }
-      if (Sampler.tryAssignBatchLetter?.(letter)) {
-        event.preventDefault();
-      }
+      event.preventDefault();
+      Sampler.handleLetter(letter, event.repeat);
     }
   },
   true
