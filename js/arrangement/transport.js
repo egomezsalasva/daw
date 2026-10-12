@@ -1,5 +1,5 @@
-import { BPM, BEATS_PER_BAR } from "./constants.js";
-import { Sampler } from "./sampler/core.js";
+import { BPM, BEATS_PER_BAR } from "../shared/constants.js";
+import { Sampler } from "../sampler/editor/core.js";
 import { syncPlayhead } from "./timeline.js";
 import { Tracks } from "./tracks/core.js";
 

@@ -1,5 +1,5 @@
-import { encodeWav } from "./audio.js";
-import { Sampler } from "./sampler/core.js";
+import { encodeWav } from "../shared/audio.js";
+import { Sampler } from "../sampler/editor/core.js";
 import { Tracks } from "./tracks/core.js";
 import { Transport } from "./transport.js";
 

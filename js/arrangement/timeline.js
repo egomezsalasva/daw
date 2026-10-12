@@ -4,7 +4,7 @@ import {
   MAX_BEATS_VISIBLE,
   MIN_BEATS_VISIBLE,
   view,
-} from "./constants.js";
+} from "../shared/constants.js";
 import { Transport } from "./transport.js";
 import { Tracks } from "./tracks/core.js";
 

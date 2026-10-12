@@ -1,7 +1,10 @@
-import { filterTransients, findTransientCandidates } from "../audio.js";
-import { Library } from "../library.js";
-import { midiNoteName } from "../midi-notes.js";
-import { Pack } from "../pack.js";
+import {
+  filterTransients,
+  findTransientCandidates,
+} from "../../shared/audio.js";
+import { SampleRecordings } from "../sample-recordings/index.js";
+import { midiNoteName } from "../../shared/midi-notes.js";
+import { SlicePack } from "../slice-pack/index.js";
 import { samplerDrop, waveformCanvas } from "./dom.js";
 
 function packFilterFields(sampler, start) {
@@ -104,8 +107,8 @@ export const keysApi = {
       .filter((binding) => binding.start === start)
       .sort((left, right) => left.semitone - right.semitone);
   },
-  pullFromPack() {
-    const takeId = Library.selectedId;
+  pullFromSlicePack() {
+    const takeId = SampleRecordings.selectedId;
     this.chunkKeys = {};
     this.pitchKeys = {};
     this.chunkMidi = {};
@@ -118,7 +121,7 @@ export const keysApi = {
       this.draw();
       return;
     }
-    Object.entries(Pack.keys).forEach(([letter, binding]) => {
+    Object.entries(SlicePack.keys).forEach(([letter, binding]) => {
       if (binding.takeId !== takeId) {
         return;
       }
@@ -135,7 +138,7 @@ export const keysApi = {
         this.chunkKeys[binding.start] = letter;
       }
     });
-    Object.entries(Pack.midi || {}).forEach(([note, binding]) => {
+    Object.entries(SlicePack.midi || {}).forEach(([note, binding]) => {
       if (binding.takeId !== takeId) {
         return;
       }
@@ -161,8 +164,8 @@ export const keysApi = {
   },
   recallLetter(binding) {
     const takeId = String(binding.takeId || "");
-    if (takeId && takeId !== String(Library.selectedId || "")) {
-      Library.select(takeId);
+    if (takeId && takeId !== String(SampleRecordings.selectedId || "")) {
+      SampleRecordings.select(takeId);
     }
     if (!this.buffer) {
       return;
@@ -183,7 +186,7 @@ export const keysApi = {
       return;
     }
     if (this.batchOpen && this.batchStarts.length >= 2) {
-      const existing = Pack.get(letter);
+      const existing = SlicePack.get(letter);
       if (existing?.random && this.batchMatchesBinding?.(existing)) {
         this.recallLetter(existing);
         return;
@@ -192,7 +195,7 @@ export const keysApi = {
         return;
       }
     }
-    const binding = Pack.get(letter);
+    const binding = SlicePack.get(letter);
     if (binding) {
       this.recallLetter(binding);
       return;
@@ -219,19 +222,19 @@ export const keysApi = {
       return;
     }
     const takeId =
-      Library.selectedId ||
-      Library.items.find((entry) => entry.buffer === this.buffer)?.id;
+      SampleRecordings.selectedId ||
+      SampleRecordings.items.find((entry) => entry.buffer === this.buffer)?.id;
     const pitched = this.selectedPitch !== null;
     const semitone = pitched ? this.selectedPitch : 0;
     if (
-      (takeId && Pack.letterFor(takeId, range.start, semitone, pitched)) ||
+      (takeId && SlicePack.letterFor(takeId, range.start, semitone, pitched)) ||
       (!pitched && this.chunkKeys[range.start]) ||
       (pitched && this.pitchLetterFor(range.start, semitone))
     ) {
       return;
     }
     if (takeId) {
-      Pack.assign(letter, {
+      SlicePack.assign(letter, {
         takeId,
         start: range.start,
         end: range.end,
@@ -271,7 +274,7 @@ export const keysApi = {
       return;
     }
     if (this.batchOpen && this.batchStarts.length >= 2) {
-      const existing = Pack.getMidi(n);
+      const existing = SlicePack.getMidi(n);
       if (existing?.random && this.batchMatchesBinding?.(existing)) {
         this.recallLetter(existing);
         return;
@@ -280,7 +283,7 @@ export const keysApi = {
         return;
       }
     }
-    const binding = Pack.getMidi(n);
+    const binding = SlicePack.getMidi(n);
     if (binding) {
       this.recallLetter(binding);
       return;
@@ -309,20 +312,20 @@ export const keysApi = {
       return;
     }
     const takeId =
-      Library.selectedId ||
-      Library.items.find((entry) => entry.buffer === this.buffer)?.id;
+      SampleRecordings.selectedId ||
+      SampleRecordings.items.find((entry) => entry.buffer === this.buffer)?.id;
     const pitched = this.selectedPitch !== null;
     const semitone = pitched ? this.selectedPitch : 0;
     if (
       (takeId &&
-        Pack.midiFor(takeId, range.start, semitone, pitched) != null) ||
+        SlicePack.midiFor(takeId, range.start, semitone, pitched) != null) ||
       (!pitched && this.chunkMidi[range.start] != null) ||
       (pitched && this.pitchMidiFor(range.start, semitone) != null)
     ) {
       return;
     }
     if (takeId) {
-      Pack.assignMidi(n, {
+      SlicePack.assignMidi(n, {
         takeId,
         start: range.start,
         end: range.end,
@@ -372,18 +375,18 @@ export const keysApi = {
     } = {}
   ) {
     const sample = Number(start);
-    const takeId = Library.selectedId;
+    const takeId = SampleRecordings.selectedId;
     const tone = Number(semitone) || 0;
 
     if (letter) {
       if (takeId) {
-        const key = Pack.letterFor(takeId, sample, 0, false);
+        const key = SlicePack.letterFor(takeId, sample, 0, false);
         if (key) {
-          const binding = Pack.keys[key];
+          const binding = SlicePack.keys[key];
           if (binding?.random && Array.isArray(binding.starts)) {
-            Pack.dropStart(takeId, sample);
+            SlicePack.dropStart(takeId, sample);
           } else {
-            delete Pack.keys[key];
+            delete SlicePack.keys[key];
           }
         }
       }
@@ -393,13 +396,13 @@ export const keysApi = {
 
     if (midi) {
       if (takeId) {
-        const note = Pack.midiFor(takeId, sample, 0, false);
+        const note = SlicePack.midiFor(takeId, sample, 0, false);
         if (note != null) {
-          const binding = Pack.midi[String(note)];
+          const binding = SlicePack.midi[String(note)];
           if (binding?.random && Array.isArray(binding.starts)) {
-            Pack.dropStart(takeId, sample);
+            SlicePack.dropStart(takeId, sample);
           } else {
-            delete Pack.midi[String(note)];
+            delete SlicePack.midi[String(note)];
           }
         }
       }
@@ -409,9 +412,9 @@ export const keysApi = {
 
     if (pitchedLetter) {
       if (takeId) {
-        const key = Pack.letterFor(takeId, sample, tone, true);
+        const key = SlicePack.letterFor(takeId, sample, tone, true);
         if (key) {
-          delete Pack.keys[key];
+          delete SlicePack.keys[key];
         }
       }
       Object.keys(this.pitchKeys).forEach((key) => {
@@ -424,9 +427,9 @@ export const keysApi = {
 
     if (pitchedMidi) {
       if (takeId) {
-        const note = Pack.midiFor(takeId, sample, tone, true);
+        const note = SlicePack.midiFor(takeId, sample, tone, true);
         if (note != null) {
-          delete Pack.midi[String(note)];
+          delete SlicePack.midi[String(note)];
         }
       }
       Object.keys(this.pitchMidi).forEach((note) => {
@@ -438,7 +441,7 @@ export const keysApi = {
     }
 
     if (takeId) {
-      this.pullFromPack();
+      this.pullFromSlicePack();
     } else {
       this.syncSlices();
       this.syncPitchKeys();
@@ -575,8 +578,13 @@ export const keysApi = {
     if (this.selectedChunk === null) {
       return;
     }
-    if (Library.selectedId) {
-      Pack.remove(Library.selectedId, this.selectedChunk, semitone, true);
+    if (SampleRecordings.selectedId) {
+      SlicePack.remove(
+        SampleRecordings.selectedId,
+        this.selectedChunk,
+        semitone,
+        true
+      );
     }
     this.storeMap();
   },
@@ -591,13 +599,13 @@ export const keysApi = {
       return;
     }
     const qwerty = "qwertyuiopasdfghjklzxcvbnm";
-    const letters = Object.keys(Pack.keys).sort(
+    const letters = Object.keys(SlicePack.keys).sort(
       (left, right) => qwerty.indexOf(left) - qwerty.indexOf(right)
     );
     root.classList.toggle("is-open", letters.length > 0);
     root.replaceChildren();
     letters.forEach((letter) => {
-      const binding = Pack.keys[letter];
+      const binding = SlicePack.keys[letter];
       const button = document.createElement("button");
       button.type = "button";
       button.className = "letter-key";
@@ -612,7 +620,9 @@ export const keysApi = {
           : this.playBinding.start === binding.start);
       button.classList.toggle("is-playing", Boolean(playing));
       button.textContent = letter.toUpperCase();
-      const item = Library.items.find((entry) => entry.id === binding.takeId);
+      const item = SampleRecordings.items.find(
+        (entry) => entry.id === binding.takeId
+      );
       const interval =
         binding.semitone > 0 ? `+${binding.semitone}` : `${binding.semitone}`;
       button.title = binding.pitched
@@ -630,14 +640,14 @@ export const keysApi = {
     if (!root) {
       return;
     }
-    const notes = Object.keys(Pack.midi || {})
+    const notes = Object.keys(SlicePack.midi || {})
       .map(Number)
       .filter((note) => Number.isFinite(note))
       .sort((left, right) => left - right);
     root.classList.toggle("is-open", notes.length > 0);
     root.replaceChildren();
     notes.forEach((note) => {
-      const binding = Pack.midi[String(note)];
+      const binding = SlicePack.midi[String(note)];
       if (!binding) {
         return;
       }
@@ -655,7 +665,9 @@ export const keysApi = {
           : this.playBinding.start === binding.start);
       button.classList.toggle("is-playing", Boolean(playing));
       button.textContent = midiNoteName(note);
-      const item = Library.items.find((entry) => entry.id === binding.takeId);
+      const item = SampleRecordings.items.find(
+        (entry) => entry.id === binding.takeId
+      );
       const interval =
         binding.semitone > 0 ? `+${binding.semitone}` : `${binding.semitone}`;
       button.title = binding.pitched
@@ -685,7 +697,7 @@ export const keysApi = {
         this.playBinding &&
         this.playBinding.start !== null &&
         this.playBinding.semitone === semitone &&
-        this.playBinding.takeId === Library.selectedId;
+        this.playBinding.takeId === SampleRecordings.selectedId;
       button.classList.toggle(
         "is-selected",
         this.selectedPitch === semitone && !playing

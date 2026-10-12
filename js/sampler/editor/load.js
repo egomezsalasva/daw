@@ -1,6 +1,6 @@
-import { AUDIO_NAME } from "../constants.js";
-import { Library } from "../library.js";
-import { formatSeconds } from "../util.js";
+import { AUDIO_NAME } from "../../shared/constants.js";
+import { SampleRecordings } from "../sample-recordings/index.js";
+import { formatSeconds } from "../../shared/util.js";
 import {
   samplerDrop,
   samplerHint,
@@ -14,7 +14,7 @@ export const loadApi = {
     return file.type.startsWith("audio/") || AUDIO_NAME.test(file.name);
   },
   loadBuffer(buffer, name, duration, meta = null, recordedAt = undefined) {
-    Library.stash();
+    SampleRecordings.stash();
     this.buffer = buffer;
     this.sampleName = name;
     this.preferSample = true;
@@ -24,7 +24,7 @@ export const loadApi = {
     const length = duration ?? buffer.duration;
     samplerTime.textContent = formatSeconds(length);
     const when = recordedAt ?? Date.now();
-    const item = Library.add({
+    const item = SampleRecordings.add({
       buffer,
       name,
       peaks: this.previewPeaks ? this.previewPeaks.slice() : null,
@@ -57,7 +57,7 @@ export const loadApi = {
     this.syncTransport();
     this.splitOnTransients();
     this.draw();
-    Library.applyCurrent();
+    SampleRecordings.applyCurrent();
   },
   beginCapture() {
     this.stopPlayback();

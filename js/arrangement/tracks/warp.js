@@ -1,4 +1,4 @@
-import { view } from "../constants.js";
+import { view } from "../../shared/constants.js";
 import { timelineEl } from "../timeline.js";
 import { Transport } from "../transport.js";
 

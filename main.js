@@ -298,10 +298,7 @@ ipcMain.handle("library:save", async (_event, item) => {
   fs.writeFileSync(toAbs, Buffer.from(item.wav));
   if (previous?.file && toPosixRel(previous.file) !== rel) {
     const oldAbs = absFromRel(previous.file);
-    if (
-      path.resolve(oldAbs) !== path.resolve(toAbs) &&
-      fs.existsSync(oldAbs)
-    ) {
+    if (path.resolve(oldAbs) !== path.resolve(toAbs) && fs.existsSync(oldAbs)) {
       try {
         fs.unlinkSync(oldAbs);
       } catch {
@@ -663,7 +660,7 @@ ipcMain.handle("stems:split", async (event, payload) => {
   fs.mkdirSync(outputDir, { recursive: true });
   fs.writeFileSync(inputPath, Buffer.from(payload.wav));
 
-  const workerPath = path.join(__dirname, "js", "stems-worker.mjs");
+  const workerPath = path.join(__dirname, "js", "sampler", "stems-worker.mjs");
   const send = (message) => {
     if (!event.sender.isDestroyed()) {
       event.sender.send("stems:progress", message);

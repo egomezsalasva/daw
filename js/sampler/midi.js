@@ -1,7 +1,7 @@
-import { Pack } from "./pack.js";
-import { Sampler } from "./sampler/core.js";
-import { isTypingTarget } from "./util.js";
-import { midiNoteName } from "./midi-notes.js";
+import { SlicePack } from "./slice-pack/index.js";
+import { Sampler } from "./editor/core.js";
+import { isTypingTarget } from "../shared/util.js";
+import { midiNoteName } from "../shared/midi-notes.js";
 
 export { midiNoteName };
 

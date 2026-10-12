@@ -1,10 +1,10 @@
-import { encodeWav, resampleBuffer } from "./audio.js";
-import { Pack } from "./pack.js";
-import { Rack } from "./rack.js";
-import { Sampler } from "./sampler/core.js";
-import { samplerTime } from "./sampler/dom.js";
-import { splitTake } from "./stems.js";
-import { formatSeconds } from "./util.js";
+import { encodeWav, resampleBuffer } from "../../shared/audio.js";
+import { SlicePack } from "../slice-pack/index.js";
+import { Rack } from "../rack.js";
+import { Sampler } from "../editor/core.js";
+import { samplerTime } from "../editor/dom.js";
+import { splitTake } from "../stems.js";
+import { formatSeconds } from "../../shared/util.js";
 
 const audioColumns = document.getElementById("audioColumns");
 const audioEmpty = document.getElementById("audioEmpty");
@@ -137,7 +137,7 @@ function binButton({ className, label, onClick }) {
   return button;
 }
 
-export const Library = {
+export const SampleRecordings = {
   items: [],
   folders: [],
   selectedId: null,
@@ -161,7 +161,7 @@ export const Library = {
   dragTakeIds: [],
   /** @type {string[]} */
   dragFolderIds: [],
-  /** Per-column widths keyed by folder id ("" = Library root, "search" = results). */
+  /** Per-column widths keyed by folder id ("" = sample-recordings root, "search" = results). */
   columnWidths: {},
   /** Parent for next folder created via modal; undefined → current path */
   createTargetParent: undefined,
@@ -244,7 +244,7 @@ export const Library = {
       return;
     }
     item.map = Sampler.exportMap();
-    window.daw?.library?.saveMeta({
+    window.daw?.sampleRecordings?.saveMeta({
       id: item.id,
       map: item.map,
       folderId: item.folderId,
@@ -262,7 +262,7 @@ export const Library = {
     } else {
       Sampler.takeBpm = null;
     }
-    Sampler.pullFromPack();
+    Sampler.pullFromSlicePack();
     Sampler.syncBpmUi?.();
   },
 
@@ -278,7 +278,7 @@ export const Library = {
   },
 
   persist(item) {
-    if (!window.daw?.library || !item.buffer) {
+    if (!window.daw?.sampleRecordings || !item.buffer) {
       return;
     }
     if (item.recordedAt == null || !Number.isFinite(Number(item.recordedAt))) {
@@ -298,9 +298,9 @@ export const Library = {
     };
     // Await wav save, then write meta again — survives older main handlers
     // that ignored unknown fields on the first write.
-    Promise.resolve(window.daw.library.save(payload))
+    Promise.resolve(window.daw.sampleRecordings.save(payload))
       .then(() =>
-        window.daw.library.saveMeta({
+        window.daw.sampleRecordings.saveMeta({
           id: item.id,
           map: item.map || {},
           folderId: item.folderId,
@@ -312,7 +312,7 @@ export const Library = {
   },
 
   persistFolders() {
-    window.daw?.library?.saveFolders({
+    window.daw?.sampleRecordings?.saveFolders({
       folders: this.folders,
       nextFolderId: this.nextFolderId,
     });
@@ -322,7 +322,7 @@ export const Library = {
     if (item.recordedAt == null || !Number.isFinite(Number(item.recordedAt))) {
       item.recordedAt = Date.now();
     }
-    window.daw?.library?.saveMeta({
+    window.daw?.sampleRecordings?.saveMeta({
       id: item.id,
       name: item.name,
       map: item.map,
@@ -350,14 +350,14 @@ export const Library = {
   },
 
   forget(id) {
-    window.daw?.library?.remove(id);
+    window.daw?.sampleRecordings?.remove(id);
   },
 
   async restore() {
-    if (!window.daw?.library) {
+    if (!window.daw?.sampleRecordings) {
       return;
     }
-    const data = await window.daw.library.loadAll();
+    const data = await window.daw.sampleRecordings.loadAll();
     this.nextId = Math.max(1, Number(data.nextId) || 1);
     this.nextFolderId = Math.max(1, Number(data.nextFolderId) || 1);
     this.folders = Array.isArray(data.folders)
@@ -397,7 +397,7 @@ export const Library = {
     this.render();
     this.items.forEach((item) => {
       if (item.map) {
-        Pack.importTake(item.id, item.map, item.buffer);
+        SlicePack.importTake(item.id, item.map, item.buffer);
       }
     });
     if (this.items[0]) {
@@ -674,7 +674,7 @@ export const Library = {
         samplerTime.textContent = formatSeconds(item.duration);
         Sampler.showRecorded();
       }
-      Pack.importTake(item.id, scaledMap, newBuffer);
+      SlicePack.importTake(item.id, scaledMap, newBuffer);
       this.persist(item);
       return true;
     } catch (error) {
@@ -743,7 +743,7 @@ export const Library = {
     }
     Rack.setTab("sources");
     Rack.setSource("samplette");
-    const { Samplette } = await import("./samplette.js");
+    const { Samplette } = await import("../samplette/index.js");
     await Samplette.openFromTakeMeta(item.meta);
   },
 
@@ -1194,7 +1194,7 @@ export const Library = {
     }
     const takes = this.itemsInFolderTree(folder.id);
     for (const take of takes) {
-      const packs = await Pack.packsUsingTake(take.id);
+      const packs = await SlicePack.slicePacksUsingTake(take.id);
       if (packs.length > 0) {
         const list =
           packs.length === 1
@@ -1203,7 +1203,7 @@ export const Library = {
               ? `${packs[0]} and ${packs[1]}`
               : `${packs.slice(0, -1).join(", ")}, and ${packs[packs.length - 1]}`;
         document.getElementById("clipLockedMessage").textContent =
-          `Can't delete ${folder.name}. ${take.name} is used by ${list}. Delete the pack first.`;
+          `Can't delete ${folder.name}. ${take.name} is used by ${list}. Delete the slice pack first.`;
         document.getElementById("clipLockedModal").showModal();
         return;
       }
@@ -1217,7 +1217,7 @@ export const Library = {
         ? `Delete folder "${folder.name}"?`
         : count === 1
           ? `Delete folder "${folder.name}" and the take inside?`
-          : `Delete folder "${folder.name}" and all ${count} takes inside?`;
+          : `Delete folder "${folder.name}" and all ${count} recordings inside?`;
     confirmModal.showModal();
   },
 
@@ -1237,7 +1237,7 @@ export const Library = {
         return;
       }
       const [removed] = this.items.splice(index, 1);
-      Pack.dropTake(takeId);
+      SlicePack.dropTake(takeId);
       if (Sampler.playBinding?.takeId === String(takeId)) {
         Sampler.stopPlayback();
       }
@@ -1425,7 +1425,7 @@ export const Library = {
       });
   },
 
-  acceptLibraryDrag() {
+  acceptRecordingsDrag() {
     return this.dragTakeIds.length > 0 || this.dragFolderIds.length > 0;
   },
 
@@ -1472,7 +1472,7 @@ export const Library = {
     });
   },
 
-  dropLibraryDrag(targetFolderId) {
+  dropRecordingsDrag(targetFolderId) {
     this.moveSelectionToFolder(targetFolderId);
   },
 
@@ -1494,7 +1494,7 @@ export const Library = {
 
     const locked = [];
     for (const id of unique) {
-      const packs = await Pack.packsUsingTake(id);
+      const packs = await SlicePack.slicePacksUsingTake(id);
       if (packs.length > 0) {
         const item = this.items.find((entry) => entry.id === id);
         locked.push({ name: item?.name || id, packs });
@@ -1514,7 +1514,7 @@ export const Library = {
           ? ` (${locked.length - 1} more selected take${locked.length === 2 ? "" : "s"} also locked)`
           : "";
       document.getElementById("clipLockedMessage").textContent =
-        `Can't remove ${first.name}. It's used by ${list}. Delete the pack first.${extra}`;
+        `Can't remove ${first.name}. It's used by ${list}. Delete the slice pack first.${extra}`;
       document.getElementById("clipLockedModal").showModal();
       return;
     }
@@ -1525,7 +1525,7 @@ export const Library = {
     confirmMessage.textContent =
       unique.length === 1
         ? `Remove ${this.items.find((entry) => entry.id === unique[0])?.name || "take"}?`
-        : `Remove ${unique.length} takes?`;
+        : `Remove ${unique.length} recordings?`;
     confirmModal.showModal();
   },
 
@@ -1570,7 +1570,7 @@ export const Library = {
         return;
       }
       const [removed] = this.items.splice(index, 1);
-      Pack.dropTake(id);
+      SlicePack.dropTake(id);
       if (Sampler.playBinding?.takeId === String(id)) {
         Sampler.stopPlayback();
       }
@@ -1688,7 +1688,7 @@ export const Library = {
       this.clearDragState();
     });
     row.addEventListener("dragover", (event) => {
-      if (!this.acceptLibraryDrag() || !this.canAcceptDrop(folder.id)) {
+      if (!this.acceptRecordingsDrag() || !this.canAcceptDrop(folder.id)) {
         return;
       }
       event.preventDefault();
@@ -1708,7 +1708,7 @@ export const Library = {
       if (!this.canAcceptDrop(folder.id)) {
         return;
       }
-      this.dropLibraryDrag(folder.id);
+      this.dropRecordingsDrag(folder.id);
       this.clearDragState();
     });
     return row;
@@ -1814,7 +1814,7 @@ export const Library = {
 
   bindColumnDrop(column, folderId) {
     column.addEventListener("dragover", (event) => {
-      if (!this.acceptLibraryDrag() || !this.canAcceptDrop(folderId)) {
+      if (!this.acceptRecordingsDrag() || !this.canAcceptDrop(folderId)) {
         return;
       }
       event.preventDefault();
@@ -1833,7 +1833,7 @@ export const Library = {
         this.clearDragState();
         return;
       }
-      this.dropLibraryDrag(folderId);
+      this.dropRecordingsDrag(folderId);
       this.clearDragState();
     });
   },
@@ -1909,7 +1909,7 @@ export const Library = {
     header.className = "audio-column-header";
     const name = document.createElement("span");
     name.className = "audio-column-name";
-    name.textContent = parent ? parent.name : "Library";
+    name.textContent = parent ? parent.name : "Recordings";
     const count = document.createElement("span");
     count.className = "audio-column-count";
     count.textContent = String(folders.length + items.length);
@@ -1920,7 +1920,7 @@ export const Library = {
     add.title = "New folder here";
     add.setAttribute(
       "aria-label",
-      parent ? `New folder in ${parent.name}` : "New folder in Library"
+      parent ? `New folder in ${parent.name}` : "New folder in Recordings"
     );
     add.textContent = "+";
     add.addEventListener("click", (event) => {
@@ -2011,45 +2011,45 @@ export const Library = {
   },
 };
 
-export function bindLibrary() {
+export function bindSampleRecordings() {
   document.getElementById("clipLockedClose").addEventListener("click", () => {
     document.getElementById("clipLockedModal").close();
   });
   document.getElementById("confirmCancel").addEventListener("click", () => {
-    Library.cancelRemove();
+    SampleRecordings.cancelRemove();
   });
   document.getElementById("confirmOk").addEventListener("click", () => {
-    Library.confirmRemove();
+    SampleRecordings.confirmRemove();
   });
   confirmModal.addEventListener("cancel", () => {
-    Library.pendingRemoveId = null;
-    Library.pendingRemoveIds = null;
-    Library.pendingRemoveFolderId = null;
+    SampleRecordings.pendingRemoveId = null;
+    SampleRecordings.pendingRemoveIds = null;
+    SampleRecordings.pendingRemoveFolderId = null;
   });
   audioSearch?.addEventListener("input", () => {
-    Library.setQuery(audioSearch.value);
+    SampleRecordings.setQuery(audioSearch.value);
   });
   audioMeta?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-open-samplette]");
     if (!button) {
       return;
     }
-    Library.openTakeInSamplette(button.dataset.openSamplette);
+    SampleRecordings.openTakeInSamplette(button.dataset.openSamplette);
   });
   document.getElementById("folderCancel")?.addEventListener("click", () => {
-    Library.createTargetParent = undefined;
+    SampleRecordings.createTargetParent = undefined;
     folderModal.close();
   });
   folderModal?.addEventListener("cancel", () => {
-    Library.createTargetParent = undefined;
+    SampleRecordings.createTargetParent = undefined;
   });
   document.getElementById("folderOk")?.addEventListener("click", () => {
-    Library.createFolder();
+    SampleRecordings.createFolder();
   });
   folderNameInput?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      Library.createFolder();
+      SampleRecordings.createFolder();
     }
   });
 }

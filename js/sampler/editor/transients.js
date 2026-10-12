@@ -1,6 +1,6 @@
 import { samplerDrop, waveformCanvas, waveRatio } from "./dom.js";
-import { Library } from "../library.js";
-import { Pack } from "../pack.js";
+import { SampleRecordings } from "../sample-recordings/index.js";
+import { SlicePack } from "../slice-pack/index.js";
 
 export const transientsApi = {
   addTransientAt(ratio) {
@@ -121,8 +121,8 @@ export const transientsApi = {
     this.moveReverb(from, current);
     this.moveFilter(from, current);
     this.splitOnTransients();
-    if (Library.selectedId) {
-      Pack.relocate(Library.selectedId, from, current);
+    if (SampleRecordings.selectedId) {
+      SlicePack.relocate(SampleRecordings.selectedId, from, current);
     }
     this.draw();
     this.storeMap();
@@ -162,8 +162,8 @@ export const transientsApi = {
         delete this.pitchMidi[note];
       }
     });
-    if (Library.selectedId) {
-      Pack.dropStart(Library.selectedId, sample);
+    if (SampleRecordings.selectedId) {
+      SlicePack.dropStart(SampleRecordings.selectedId, sample);
     }
     if (this.selectedChunk === sample) {
       this.selectedChunk = null;

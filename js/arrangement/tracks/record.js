@@ -1,4 +1,4 @@
-import { Sampler } from "../sampler/core.js";
+import { Sampler } from "../../sampler/editor/core.js";
 import { Transport } from "../transport.js";
 
 function mergePcmChunks(chunks, sampleRate) {

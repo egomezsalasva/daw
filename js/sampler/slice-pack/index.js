@@ -1,13 +1,13 @@
-import { Library } from "./library.js";
-import { Sampler } from "./sampler/core.js";
+import { SampleRecordings } from "../sample-recordings/index.js";
+import { Sampler } from "../editor/core.js";
 import {
   isDefaultFilter,
   normalizeFilter,
   readFilterMap,
-} from "./sampler/filter-map.js";
-import { clampReverb, readReverbMap } from "./sampler/reverb-map.js";
+} from "../editor/filter-map.js";
+import { clampReverb, readReverbMap } from "../editor/reverb-map.js";
 
-export const Pack = {
+export const SlicePack = {
   name: "",
   keys: {},
   /** @type {Record<string, object>} MIDI note number → binding */
@@ -93,12 +93,12 @@ export const Pack = {
 
   assign(letter, binding) {
     this.keys[letter] = this.bindingShape(binding);
-    Sampler.pullFromPack();
+    Sampler.pullFromSlicePack();
   },
 
   assignMidi(note, binding) {
     this.midi[String(note)] = this.bindingShape(binding);
-    Sampler.pullFromPack();
+    Sampler.pullFromSlicePack();
   },
 
   attachFilter(binding, map, sample) {
@@ -277,7 +277,7 @@ export const Pack = {
       delete this.midi[String(note)];
     }
     if (letter || note != null) {
-      Sampler.pullFromPack();
+      Sampler.pullFromSlicePack();
     }
   },
 
@@ -293,11 +293,11 @@ export const Pack = {
       }
     });
     this.refreshEnds(takeId);
-    Sampler.pullFromPack();
+    Sampler.pullFromSlicePack();
   },
 
   refreshEnds(takeId) {
-    if (Library.selectedId !== String(takeId)) {
+    if (SampleRecordings.selectedId !== String(takeId)) {
       return;
     }
     const ranges = Sampler.sliceRanges();
@@ -385,7 +385,7 @@ export const Pack = {
       }
     });
     if (changed) {
-      Sampler.pullFromPack();
+      Sampler.pullFromSlicePack();
     }
   },
 
@@ -394,7 +394,9 @@ export const Pack = {
     if (!binding) {
       return false;
     }
-    const item = Library.items.find((entry) => entry.id === binding.takeId);
+    const item = SampleRecordings.items.find(
+      (entry) => entry.id === binding.takeId
+    );
     if (!item?.buffer) {
       return false;
     }
@@ -443,7 +445,9 @@ export const Pack = {
     this.applyMaps(data?.maps);
     [...Object.values(this.keys), ...Object.values(this.midi)].forEach(
       (binding) => {
-        const item = Library.items.find((entry) => entry.id === binding.takeId);
+        const item = SampleRecordings.items.find(
+          (entry) => entry.id === binding.takeId
+        );
         if (!item) {
           return;
         }
@@ -465,19 +469,19 @@ export const Pack = {
         }
       }
     );
-    const current = Library.items.find(
-      (item) => item.id === Library.selectedId
+    const current = SampleRecordings.items.find(
+      (item) => item.id === SampleRecordings.selectedId
     );
     if (current?.map) {
       Sampler.applyMap(current.map);
     }
-    Sampler.pullFromPack();
+    Sampler.pullFromSlicePack();
   },
 
   snapshotMaps() {
-    Library.stash();
+    SampleRecordings.stash();
     const maps = {};
-    Library.items.forEach((item) => {
+    SampleRecordings.items.forEach((item) => {
       const map = item.map || {};
       maps[item.id] = {
         transientStep: Number(map.transientStep) || 1,
@@ -498,7 +502,7 @@ export const Pack = {
     if (!maps || typeof maps !== "object") {
       return;
     }
-    Library.items.forEach((item) => {
+    SampleRecordings.items.forEach((item) => {
       const snap = maps[item.id] || maps[String(item.id)];
       if (!snap) {
         return;
@@ -518,7 +522,7 @@ export const Pack = {
         sliceReverb: readReverbMap(snap.sliceReverb),
         sliceFilter: readFilterMap(snap.sliceFilter),
       };
-      window.daw?.library?.saveMeta({
+      window.daw?.sampleRecordings?.saveMeta({
         id: item.id,
         map: item.map,
       });
@@ -538,10 +542,10 @@ export const Pack = {
     const modal = document.getElementById("packSaveModal");
     const input = document.getElementById("packNameInput");
     const name = input.value.trim();
-    if (!name || !window.daw?.pack) {
+    if (!name || !window.daw?.slicePack) {
       return;
     }
-    const saved = await window.daw.pack.save({
+    const saved = await window.daw.slicePack.save({
       name,
       keys: this.keys,
       midi: this.midi,
@@ -560,16 +564,16 @@ export const Pack = {
   pendingRemoveName: null,
 
   async openLoader() {
-    if (!window.daw?.pack) {
+    if (!window.daw?.slicePack) {
       return;
     }
-    const names = await window.daw.pack.list();
+    const names = await window.daw.slicePack.list();
     const list = document.getElementById("packList");
     const modal = document.getElementById("packLoadModal");
     list.replaceChildren();
     if (names.length === 0) {
       const empty = document.createElement("li");
-      empty.textContent = "No saved packs";
+      empty.textContent = "No saved slice packs";
       empty.style.cursor = "default";
       list.append(empty);
     }
@@ -590,7 +594,7 @@ export const Pack = {
       });
       row.append(title, bin);
       row.addEventListener("click", async () => {
-        const data = await window.daw.pack.load(name);
+        const data = await window.daw.slicePack.load(name);
         if (data) {
           this.apply(data);
         }
@@ -625,10 +629,10 @@ export const Pack = {
     if (modal.open) {
       modal.close();
     }
-    if (!name || !window.daw?.pack) {
+    if (!name || !window.daw?.slicePack) {
       return;
     }
-    await window.daw.pack.remove(name);
+    await window.daw.slicePack.remove(name);
     if (this.name === name) {
       this.name = "";
     }
@@ -653,7 +657,7 @@ export const Pack = {
     );
   },
 
-  async packsUsingTake(takeId) {
+  async slicePacksUsingTake(takeId) {
     const names = [];
     if (
       this.takeInKeys(takeId, this.keys) ||
@@ -661,15 +665,15 @@ export const Pack = {
     ) {
       names.push(this.name || "the current pack");
     }
-    if (!window.daw?.pack) {
+    if (!window.daw?.slicePack) {
       return names;
     }
-    const saved = await window.daw.pack.list();
+    const saved = await window.daw.slicePack.list();
     for (const name of saved) {
       if (names.includes(name)) {
         continue;
       }
-      const data = await window.daw.pack.load(name);
+      const data = await window.daw.slicePack.load(name);
       if (
         this.takeInKeys(takeId, data?.keys) ||
         this.takeInKeys(takeId, data?.midi)
@@ -686,7 +690,7 @@ export const Pack = {
     this.midi = {};
     this.name = "";
     Sampler.selectedPitch = null;
-    Library.items.forEach((item) => {
+    SampleRecordings.items.forEach((item) => {
       if (!item.map) {
         return;
       }
@@ -696,56 +700,56 @@ export const Pack = {
       item.map.pitchMidi = {};
       item.map.sliceReverb = {};
       item.map.sliceFilter = {};
-      window.daw?.library?.saveMeta({
+      window.daw?.sampleRecordings?.saveMeta({
         id: item.id,
         map: item.map,
       });
     });
-    Sampler.pullFromPack();
+    Sampler.pullFromSlicePack();
     Sampler.storeMap();
   },
 };
 
-export function bindPack() {
+export function bindSlicePack() {
   document.getElementById("packSave").addEventListener("click", () => {
-    Pack.openSave();
+    SlicePack.openSave();
   });
   document.getElementById("packLoad").addEventListener("click", () => {
-    Pack.openLoader();
+    SlicePack.openLoader();
   });
   document.getElementById("packReset").addEventListener("click", () => {
-    Pack.askReset();
+    SlicePack.askReset();
   });
   document.getElementById("packResetCancel").addEventListener("click", () => {
-    Pack.closeReset();
+    SlicePack.closeReset();
   });
   document.getElementById("packResetOk").addEventListener("click", () => {
-    Pack.reset();
+    SlicePack.reset();
   });
   document.getElementById("packSaveOk").addEventListener("click", () => {
-    Pack.saveNamed();
+    SlicePack.saveNamed();
   });
   document.getElementById("packSaveCancel").addEventListener("click", () => {
-    Pack.closeSave();
+    SlicePack.closeSave();
   });
   document
     .getElementById("packNameInput")
     .addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
-        Pack.saveNamed();
+        SlicePack.saveNamed();
       }
     });
   document.getElementById("packLoadClose").addEventListener("click", () => {
     document.getElementById("packLoadModal").close();
   });
   document.getElementById("packDeleteCancel").addEventListener("click", () => {
-    Pack.cancelRemove();
+    SlicePack.cancelRemove();
   });
   document.getElementById("packDeleteOk").addEventListener("click", () => {
-    Pack.confirmRemove();
+    SlicePack.confirmRemove();
   });
   document.getElementById("packDeleteModal").addEventListener("cancel", () => {
-    Pack.pendingRemoveName = null;
+    SlicePack.pendingRemoveName = null;
   });
 }

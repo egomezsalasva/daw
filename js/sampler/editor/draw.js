@@ -1,5 +1,5 @@
 import { waveformCanvas, waveformCtx } from "./dom.js";
-import { Library } from "../library.js";
+import { SampleRecordings } from "../sample-recordings/index.js";
 
 export const drawApi = {
   sizeCanvas() {
@@ -122,7 +122,7 @@ export const drawApi = {
       const playingHere =
         this.playing &&
         this.playBinding &&
-        this.playBinding.takeId === Library.selectedId &&
+        this.playBinding.takeId === SampleRecordings.selectedId &&
         (this.playBinding.start === origin ||
           this.playBinding.start === range.start);
       const inBatch = this.batchStarts.includes(range.start);
@@ -186,7 +186,10 @@ export const drawApi = {
     if (!this.playing || !this.buffer) {
       return;
     }
-    if (this.playBinding && this.playBinding.takeId !== Library.selectedId) {
+    if (
+      this.playBinding &&
+      this.playBinding.takeId !== SampleRecordings.selectedId
+    ) {
       return;
     }
     const sample = this.playbackProgress() * this.buffer.length;

@@ -1,5 +1,5 @@
-import { Library } from "../library.js";
-import { Pack } from "../pack.js";
+import { SampleRecordings } from "../sample-recordings/index.js";
+import { SlicePack } from "../slice-pack/index.js";
 import { clampReverb } from "./reverb-map.js";
 import { normalizeFilter } from "./filter-map.js";
 
@@ -19,15 +19,17 @@ function buildImpulse(ctx) {
 
 export const reverbApi = {
   clampReverb,
-  reverbFor(start, takeId = Library.selectedId, binding = null) {
+  reverbFor(start, takeId = SampleRecordings.selectedId, binding = null) {
     if (binding && binding.reverb != null) {
       return clampReverb(binding.reverb);
     }
     const id = takeId == null ? "" : String(takeId);
-    if (id && id === String(Library.selectedId || "")) {
+    if (id && id === String(SampleRecordings.selectedId || "")) {
       return clampReverb(this.sliceReverb[start]);
     }
-    const item = Library.items.find((entry) => String(entry.id) === id);
+    const item = SampleRecordings.items.find(
+      (entry) => String(entry.id) === id
+    );
     return clampReverb(item?.map?.sliceReverb?.[start]);
   },
   reverbForSelected() {
@@ -43,11 +45,11 @@ export const reverbApi = {
     } else {
       this.sliceReverb[start] = value;
     }
-    const takeId = String(Library.selectedId || "");
+    const takeId = String(SampleRecordings.selectedId || "");
     if (!takeId) {
       return value;
     }
-    Object.values(Pack.keys).forEach((binding) => {
+    Object.values(SlicePack.keys).forEach((binding) => {
       if (binding.takeId === takeId && binding.start === start) {
         binding.reverb = value;
       }
@@ -62,7 +64,7 @@ export const reverbApi = {
     if (
       this.playing &&
       this.playBinding &&
-      this.playBinding.takeId === Library.selectedId &&
+      this.playBinding.takeId === SampleRecordings.selectedId &&
       this.playBinding.start === this.selectedChunk
     ) {
       this.applyVoiceReverb(value);

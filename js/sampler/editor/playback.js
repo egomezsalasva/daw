@@ -1,6 +1,6 @@
-import { Library } from "../library.js";
+import { SampleRecordings } from "../sample-recordings/index.js";
 import { Nts } from "../nts.js";
-import { Tracks } from "../tracks/core.js";
+import { Tracks } from "../../arrangement/tracks/core.js";
 import { samplerDrop, samplerName } from "./dom.js";
 
 export const playbackApi = {
@@ -141,7 +141,7 @@ export const playbackApi = {
       range,
       semitone,
       this.buffer,
-      Library.selectedId,
+      SampleRecordings.selectedId,
       pitched,
       this.reverbFor(range.start),
       this.filterFor(range.start)
@@ -181,7 +181,7 @@ export const playbackApi = {
       return null;
     }
     const ranges =
-      item.id === Library.selectedId
+      item.id === SampleRecordings.selectedId
         ? this.sliceRanges()
         : this.rangesFromMap(item.buffer, item.map);
     return (
@@ -210,7 +210,7 @@ export const playbackApi = {
     range = null,
     semitone = 0,
     buffer = this.buffer,
-    takeId = Library.selectedId,
+    takeId = SampleRecordings.selectedId,
     pitched = false,
     reverb = 0,
     filter = null
@@ -238,7 +238,7 @@ export const playbackApi = {
     this.playRange = range;
     this.playBinding = {
       start: range ? range.start : 0,
-      takeId: takeId || Library.selectedId,
+      takeId: takeId || SampleRecordings.selectedId,
       pitched: Boolean(pitched),
       semitone,
       reverb: amount,

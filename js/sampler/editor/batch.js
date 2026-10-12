@@ -1,6 +1,6 @@
-import { Library } from "../library.js";
-import { midiNoteName } from "../midi-notes.js";
-import { Pack } from "../pack.js";
+import { SampleRecordings } from "../sample-recordings/index.js";
+import { midiNoteName } from "../../shared/midi-notes.js";
+import { SlicePack } from "../slice-pack/index.js";
 import { samplerDrop } from "./dom.js";
 
 function packFilterFields(sampler, start) {
@@ -122,40 +122,40 @@ export const batchApi = {
     this.syncBatchUi();
     this.draw();
   },
-  /** Remove Pack letter/MIDI binding for the open batch (if any). */
+  /** Remove SlicePack letter/MIDI binding for the open batch (if any). */
   unbindCurrentBatchKey() {
     let removed = false;
     const letter = this.batchLetter
       ? String(this.batchLetter).toLowerCase()
       : null;
-    if (letter && Pack.keys[letter]?.random) {
-      delete Pack.keys[letter];
+    if (letter && SlicePack.keys[letter]?.random) {
+      delete SlicePack.keys[letter];
       removed = true;
     }
     if (this.batchMidi != null) {
       const note = String(this.batchMidi);
-      if (Pack.midi[note]?.random) {
-        delete Pack.midi[note];
+      if (SlicePack.midi[note]?.random) {
+        delete SlicePack.midi[note];
         removed = true;
       }
     }
     // Fallback: match by current starts (e.g. key set before batchLetter synced).
     if (!removed && this.batchStarts.length >= 2) {
-      Object.keys(Pack.keys).forEach((key) => {
-        if (this.batchMatchesBinding(Pack.keys[key])) {
-          delete Pack.keys[key];
+      Object.keys(SlicePack.keys).forEach((key) => {
+        if (this.batchMatchesBinding(SlicePack.keys[key])) {
+          delete SlicePack.keys[key];
           removed = true;
         }
       });
-      Object.keys(Pack.midi || {}).forEach((note) => {
-        if (this.batchMatchesBinding(Pack.midi[note])) {
-          delete Pack.midi[note];
+      Object.keys(SlicePack.midi || {}).forEach((note) => {
+        if (this.batchMatchesBinding(SlicePack.midi[note])) {
+          delete SlicePack.midi[note];
           removed = true;
         }
       });
     }
     if (removed) {
-      this.pullFromPack?.();
+      this.pullFromSlicePack?.();
       this.storeMap?.();
     }
     return removed;
@@ -198,14 +198,14 @@ export const batchApi = {
     if (this.batchMidi != null) {
       return midiNoteName(this.batchMidi);
     }
-    const takeId = Library.selectedId;
+    const takeId = SampleRecordings.selectedId;
     if (!takeId || this.batchStarts.length < 2) {
       return "";
     }
     const sample = this.batchStarts[0];
-    const letter = Pack.letterFor(takeId, sample, 0, false);
+    const letter = SlicePack.letterFor(takeId, sample, 0, false);
     if (letter) {
-      const binding = Pack.get(letter);
+      const binding = SlicePack.get(letter);
       if (
         binding?.random &&
         Array.isArray(binding.starts) &&
@@ -217,9 +217,9 @@ export const batchApi = {
         return letter.toUpperCase();
       }
     }
-    const note = Pack.midiFor(takeId, sample, 0, false);
+    const note = SlicePack.midiFor(takeId, sample, 0, false);
     if (note != null) {
-      const binding = Pack.getMidi(note);
+      const binding = SlicePack.getMidi(note);
       if (
         binding?.random &&
         Array.isArray(binding.starts) &&
@@ -289,7 +289,7 @@ export const batchApi = {
     const playing =
       this.playing &&
       this.playBinding &&
-      this.playBinding.takeId === Library.selectedId
+      this.playBinding.takeId === SampleRecordings.selectedId
         ? Number(this.playBinding.start)
         : null;
 
@@ -388,13 +388,13 @@ export const batchApi = {
       return false;
     }
     const takeId =
-      Library.selectedId ||
-      Library.items.find((entry) => entry.buffer === this.buffer)?.id;
+      SampleRecordings.selectedId ||
+      SampleRecordings.items.find((entry) => entry.buffer === this.buffer)?.id;
     if (!takeId) {
       return false;
     }
     const first = this.rangeForStart(starts[0]);
-    Pack.assign(letter, {
+    SlicePack.assign(letter, {
       takeId,
       start: first.start,
       end: first.end,
@@ -430,13 +430,13 @@ export const batchApi = {
       return false;
     }
     const takeId =
-      Library.selectedId ||
-      Library.items.find((entry) => entry.buffer === this.buffer)?.id;
+      SampleRecordings.selectedId ||
+      SampleRecordings.items.find((entry) => entry.buffer === this.buffer)?.id;
     if (!takeId) {
       return false;
     }
     const first = this.rangeForStart(starts[0]);
-    Pack.assignMidi(n, {
+    SlicePack.assignMidi(n, {
       takeId,
       start: first.start,
       end: first.end,

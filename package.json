@@ -30,7 +30,8 @@
   "devDependencies": {
     "electron": "^33.2.1",
     "electron-builder": "^26.15.3",
-    "prettier": "^3.9.6"
+    "prettier": "^3.9.6",
+    "vitest": "^5.0.4"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

@@ -1,5 +1,5 @@
-import { Library } from "../library.js";
-import { Pack } from "../pack.js";
+import { SampleRecordings } from "../sample-recordings/index.js";
+import { SlicePack } from "../slice-pack/index.js";
 import {
   FREQ_GAP,
   FREQ_MAX,
@@ -45,19 +45,21 @@ export const filterApi = {
   isDefaultFilter,
   readFilterMap,
 
-  filterFor(start, takeId = Library.selectedId, binding = null) {
+  filterFor(start, takeId = SampleRecordings.selectedId, binding = null) {
     if (binding && (binding.filterLow != null || binding.filterHigh != null)) {
       return normalizeFilter(binding.filterLow, binding.filterHigh);
     }
     const id = takeId == null ? "" : String(takeId);
-    if (id && id === String(Library.selectedId || "")) {
+    if (id && id === String(SampleRecordings.selectedId || "")) {
       const local = this.sliceFilter[start];
       if (local) {
         return normalizeFilter(local.low, local.high);
       }
       return normalizeFilter(FREQ_MIN, FREQ_MAX);
     }
-    const item = Library.items.find((entry) => String(entry.id) === id);
+    const item = SampleRecordings.items.find(
+      (entry) => String(entry.id) === id
+    );
     const stored = item?.map?.sliceFilter?.[start];
     if (stored) {
       return normalizeFilter(stored.low, stored.high);
@@ -79,11 +81,11 @@ export const filterApi = {
     } else {
       this.sliceFilter[start] = filter;
     }
-    const takeId = String(Library.selectedId || "");
+    const takeId = String(SampleRecordings.selectedId || "");
     if (!takeId) {
       return filter;
     }
-    Object.values(Pack.keys).forEach((binding) => {
+    Object.values(SlicePack.keys).forEach((binding) => {
       if (binding.takeId === takeId && binding.start === start) {
         if (isDefaultFilter(filter.low, filter.high)) {
           delete binding.filterLow;
@@ -94,7 +96,7 @@ export const filterApi = {
         }
       }
     });
-    Object.values(Pack.midi || {}).forEach((binding) => {
+    Object.values(SlicePack.midi || {}).forEach((binding) => {
       if (binding.takeId === takeId && binding.start === start) {
         if (isDefaultFilter(filter.low, filter.high)) {
           delete binding.filterLow;
@@ -213,7 +215,7 @@ export const filterApi = {
     if (
       !this.playing ||
       !this.playBinding ||
-      this.playBinding.takeId !== Library.selectedId ||
+      this.playBinding.takeId !== SampleRecordings.selectedId ||
       this.playBinding.start !== this.selectedChunk
     ) {
       return;

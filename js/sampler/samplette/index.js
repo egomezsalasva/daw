@@ -1,7 +1,7 @@
-import { Nts } from "./nts.js";
-import { Sampler } from "./sampler/core.js";
-import { Transport } from "./transport.js";
-import { formatSeconds } from "./util.js";
+import { Nts } from "../nts.js";
+import { Sampler } from "../editor/core.js";
+import { Transport } from "../../arrangement/transport.js";
+import { formatSeconds } from "../../shared/util.js";
 
 const sampletteAudio = document.getElementById("sampletteAudio");
 const sampletteRandom = document.getElementById("sampletteRandom");
@@ -2569,8 +2569,9 @@ export const Samplette = {
       recordedAt
     );
     if (item?.id) {
-      const { Library } = await import("./library.js");
-      Library.attachTakeMeta(item.id, meta, recordedAt);
+      const { SampleRecordings } =
+        await import("../sample-recordings/index.js");
+      SampleRecordings.attachTakeMeta(item.id, meta, recordedAt);
     }
     if (sampletteTime) {
       sampletteTime.textContent = "";

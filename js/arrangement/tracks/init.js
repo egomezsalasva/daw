@@ -1,4 +1,4 @@
-import { pinchDistance } from "../util.js";
+import { pinchDistance } from "../../shared/util.js";
 import { timelineEl, zoomTimeline } from "../timeline.js";
 import { trackUi } from "./ui.js";
 

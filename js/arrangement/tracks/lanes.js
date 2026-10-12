@@ -1,5 +1,5 @@
-import { FOLDED_HEIGHT, MIN_OPEN_HEIGHT } from "../constants.js";
-import { Sampler } from "../sampler/core.js";
+import { FOLDED_HEIGHT, MIN_OPEN_HEIGHT } from "../../shared/constants.js";
+import { Sampler } from "../../sampler/editor/core.js";
 import { Transport } from "../transport.js";
 import { trackUi } from "./ui.js";
 

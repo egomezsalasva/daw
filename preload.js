@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("daw", {
-  library: {
+  sampleRecordings: {
     loadAll: () => ipcRenderer.invoke("library:loadAll"),
     save: (item) => ipcRenderer.invoke("library:save", item),
     saveMeta: (item) => ipcRenderer.invoke("library:saveMeta", item),
@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld("daw", {
       ipcRenderer.invoke("library:saveFolders", payload),
     remove: (id) => ipcRenderer.invoke("library:remove", id),
   },
-  pack: {
+  slicePack: {
     list: () => ipcRenderer.invoke("pack:list"),
     save: (pack) => ipcRenderer.invoke("pack:save", pack),
     load: (name) => ipcRenderer.invoke("pack:load", name),

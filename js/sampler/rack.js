@@ -1,8 +1,8 @@
-import { Library } from "./library.js";
+import { SampleRecordings } from "./sample-recordings/index.js";
 import { Nts } from "./nts.js";
-import { Samplette } from "./samplette.js";
-import { Sampler } from "./sampler/core.js";
-import { Tracks } from "./tracks/core.js";
+import { Samplette } from "./samplette/index.js";
+import { Sampler } from "./editor/core.js";
+import { Tracks } from "../arrangement/tracks/core.js";
 
 const RACK_MIN_HEIGHT = 120;
 const RACK_DEFAULT_HEIGHT = 280;
@@ -72,7 +72,7 @@ export const Rack = {
       this.setSource(this.source);
     }
     if (audioFocus) {
-      Library.syncMetaPanel();
+      SampleRecordings.syncMetaPanel();
     }
     if (!Tracks.isAudioTrack?.(Tracks.activeId)) {
       document

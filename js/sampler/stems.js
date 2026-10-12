@@ -1,6 +1,6 @@
-import { encodeWav } from "./audio.js";
-import { Library } from "./library.js";
-import { Sampler } from "./sampler/core.js";
+import { encodeWav } from "../shared/audio.js";
+import { SampleRecordings } from "./sample-recordings/index.js";
+import { Sampler } from "./editor/core.js";
 
 const STEM_ORDER = ["drums", "bass", "other", "vocals"];
 const STEM_LABELS = {
@@ -49,7 +49,7 @@ function closeProgress() {
 async function placeStems(stems, source) {
   const sourceName = source?.name || "Take";
   const parentId = source?.folderId ?? null;
-  const folder = Library.addFolder({
+  const folder = SampleRecordings.addFolder({
     name: sourceName,
     parentId,
   });
@@ -69,7 +69,7 @@ async function placeStems(stems, source) {
     );
     const buffer = await Sampler.context().decodeAudioData(bytes);
     const label = STEM_LABELS[name] || name;
-    const item = Library.add({
+    const item = SampleRecordings.add({
       buffer,
       name: `${sourceName} - sp - ${label}`,
       peaks: null,
@@ -86,19 +86,19 @@ async function placeStems(stems, source) {
   }
   // Move the original take into the folder (same name, no duplicate).
   if (source?.id) {
-    Library.moveToFolder(source.id, folder.id, { silent: true });
-    const index = Library.items.findIndex(
+    SampleRecordings.moveToFolder(source.id, folder.id, { silent: true });
+    const index = SampleRecordings.items.findIndex(
       (entry) => entry.id === String(source.id)
     );
     if (index > 0) {
-      const [row] = Library.items.splice(index, 1);
-      Library.items.unshift(row);
+      const [row] = SampleRecordings.items.splice(index, 1);
+      SampleRecordings.items.unshift(row);
     }
     focusId = String(source.id);
   }
-  Library.revealFolder(folder.id);
+  SampleRecordings.revealFolder(folder.id);
   if (focusId) {
-    Library.highlight(focusId);
+    SampleRecordings.highlight(focusId);
   }
 }
 

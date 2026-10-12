@@ -2,14 +2,14 @@ import {
   findTransientCandidates,
   mixMono,
   resolveTransients,
-} from "../audio.js";
+} from "../../shared/audio.js";
 import {
   detectKey,
   formatKeyResult,
   semitonesFromRate,
   transposeKeyResult,
-} from "../key-detect.js";
-import { Sampler } from "../sampler/core.js";
+} from "../../shared/key-detect.js";
+import { Sampler } from "../../sampler/editor/core.js";
 import { syncPlayhead, timelineEl } from "../timeline.js";
 import { Transport } from "../transport.js";
 

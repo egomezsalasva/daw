@@ -1,4 +1,4 @@
-import { Sampler } from "../sampler/core.js";
+import { Sampler } from "../../sampler/editor/core.js";
 
 let fxUid = 1;
 

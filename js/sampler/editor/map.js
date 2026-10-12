@@ -1,6 +1,9 @@
-import { filterTransients, findTransientCandidates } from "../audio.js";
-import { Library } from "../library.js";
-import { Pack } from "../pack.js";
+import {
+  filterTransients,
+  findTransientCandidates,
+} from "../../shared/audio.js";
+import { SampleRecordings } from "../sample-recordings/index.js";
+import { SlicePack } from "../slice-pack/index.js";
 import { readFilterMap } from "./filter-map.js";
 import { readReverbMap } from "./reverb-map.js";
 
@@ -8,9 +11,9 @@ export const mapApi = {
   exportMap() {
     const chunkBatches = {};
     const midiBatches = {};
-    const takeId = Library.selectedId;
+    const takeId = SampleRecordings.selectedId;
     if (takeId) {
-      Object.entries(Pack.keys).forEach(([letter, binding]) => {
+      Object.entries(SlicePack.keys).forEach(([letter, binding]) => {
         if (
           binding.takeId === String(takeId) &&
           binding.random &&
@@ -20,7 +23,7 @@ export const mapApi = {
           chunkBatches[letter] = binding.starts.slice();
         }
       });
-      Object.entries(Pack.midi || {}).forEach(([note, binding]) => {
+      Object.entries(SlicePack.midi || {}).forEach(([note, binding]) => {
         if (
           binding.takeId === String(takeId) &&
           binding.random &&
@@ -116,7 +119,7 @@ export const mapApi = {
     this.draw();
   },
   storeMap() {
-    Library.stash();
+    SampleRecordings.stash();
   },
 
   syncBpmUi() {
@@ -125,20 +128,20 @@ export const mapApi = {
     if (!input) {
       return;
     }
-    const item = Library.items.find(
-      (entry) => String(entry.id) === String(Library.selectedId)
+    const item = SampleRecordings.items.find(
+      (entry) => String(entry.id) === String(SampleRecordings.selectedId)
     );
     const bpm =
       Number(this.takeBpm) > 0
         ? Number(this.takeBpm)
-        : Library.takeWorkingBpm?.(item);
-    const original = Library.takeOriginalBpm?.(item);
+        : SampleRecordings.takeWorkingBpm?.(item);
+    const original = SampleRecordings.takeOriginalBpm?.(item);
     const formatBpm = (value) =>
       Number.isInteger(value)
         ? String(value)
         : String(Math.round(value * 10) / 10);
     const available = Boolean(this.buffer) && Number(bpm) > 0;
-    const busy = Boolean(Library.bpmBusy);
+    const busy = Boolean(SampleRecordings.bpmBusy);
     input.disabled = !available || busy;
     if (reset) {
       const originalLabel = Number(original) > 0 ? formatBpm(original) : null;
@@ -230,9 +233,9 @@ export const mapApi = {
   setTransientStep(step) {
     this.transientStep = Math.min(3, Math.max(1, Number(step) || 1));
     this.splitOnTransients();
-    if (Library.selectedId) {
-      Pack.refreshEnds(Library.selectedId);
-      this.pullFromPack();
+    if (SampleRecordings.selectedId) {
+      SlicePack.refreshEnds(SampleRecordings.selectedId);
+      this.pullFromSlicePack();
     }
     this.draw();
     this.storeMap();

@@ -1,20 +1,27 @@
-import { Library, bindLibrary } from "./js/library.js";
-import { bindMidi } from "./js/midi.js";
-import { Nts, bindNts } from "./js/nts.js";
-import { bindSamplette } from "./js/samplette.js";
-import { bindPack } from "./js/pack.js";
-import { Rack, bindRack } from "./js/rack.js";
-import { bindSampler, buildPitchKeys } from "./js/sampler/bind.js";
-import { Sampler } from "./js/sampler/core.js";
-import "./js/sampler/index.js";
-import { bindExportLoop } from "./js/export-loop.js";
-import { bindSong } from "./js/song.js";
-import { bindStems } from "./js/stems.js";
-import { bindTimeline } from "./js/timeline.js";
-import { Tracks } from "./js/tracks/core.js";
-import "./js/tracks/index.js";
-import { Transport, bindTransport, togglePlayPause } from "./js/transport.js";
-import { isTypingTarget } from "./js/util.js";
+import { bindExportLoop } from "./js/arrangement/export-loop.js";
+import { bindSong } from "./js/arrangement/song.js";
+import { bindTimeline } from "./js/arrangement/timeline.js";
+import { Tracks } from "./js/arrangement/tracks/core.js";
+import "./js/arrangement/tracks/index.js";
+import {
+  Transport,
+  bindTransport,
+  togglePlayPause,
+} from "./js/arrangement/transport.js";
+import { bindMidi } from "./js/sampler/midi.js";
+import { Nts, bindNts } from "./js/sampler/nts.js";
+import { bindSlicePack } from "./js/sampler/slice-pack/index.js";
+import { Rack, bindRack } from "./js/sampler/rack.js";
+import { bindSamplette } from "./js/sampler/samplette/index.js";
+import { bindStems } from "./js/sampler/stems.js";
+import {
+  SampleRecordings,
+  bindSampleRecordings,
+} from "./js/sampler/sample-recordings/index.js";
+import { bindSampler, buildPitchKeys } from "./js/sampler/editor/bind.js";
+import { Sampler } from "./js/sampler/editor/core.js";
+import "./js/sampler/editor/index.js";
+import { isTypingTarget } from "./js/shared/util.js";
 
 if (typeof Tracks.init !== "function" || typeof Sampler.draw !== "function") {
   throw new Error("DAW modules did not finish loading");
@@ -29,13 +36,13 @@ buildPitchKeys();
 Sampler.syncPitchKeys();
 Sampler.syncLetterKeys();
 Sampler.syncMidiKeys();
-bindPack();
+bindSlicePack();
 bindSong();
 bindExportLoop();
 bindMidi();
 bindNts();
 bindSamplette();
-bindLibrary();
+bindSampleRecordings();
 bindStems();
 bindRack();
 
@@ -150,42 +157,33 @@ window.addEventListener(
       return;
     }
 
-    if (event.key === "Backspace" || event.key === "Delete") {
-      if (Sampler.removeSelectedTransient()) {
-        event.preventDefault();
-        return;
-      }
+    if (event.key === "Delete" || event.key === "Backspace") {
       if (Tracks.selected) {
         event.preventDefault();
         Tracks.removeSelected();
-        return;
-      }
-      if (
-        Rack.tab === "audio" &&
-        (Library.selectedIds.length > 0 || Library.selectedId)
-      ) {
-        event.preventDefault();
-        const ids =
-          Library.selectedIds.length > 0
-            ? Library.selectedIds
-            : [Library.selectedId];
-        Library.askRemoveIds(ids);
       }
       return;
     }
 
-    const letter = event.key.length === 1 ? event.key.toLowerCase() : "";
-    if (letter < "a" || letter > "z") {
-      return;
+    const letter = event.key.toLowerCase();
+    if (letter.length === 1 && letter >= "a" && letter <= "z") {
+      if (Sampler.tryAssignLetter?.(letter)) {
+        event.preventDefault();
+        return;
+      }
+      if (Sampler.tryAssignBatchLetter?.(letter)) {
+        event.preventDefault();
+      }
     }
-    event.preventDefault();
-    Sampler.handleLetter(letter, event.repeat);
   },
   true
 );
 
-Nts.syncUi();
-Nts.refreshShows();
-setInterval(() => Nts.refreshShows(), 60000);
-Sampler.syncTransport();
-Library.restore();
+window.addEventListener("resize", () => {
+  Sampler.draw();
+  Rack.applyHeight();
+});
+
+SampleRecordings.restore().then(() => {
+  Sampler.syncTransport();
+});

@@ -1,5 +1,5 @@
-import { Sampler } from "./sampler/core.js";
-import { formatSeconds } from "./util.js";
+import { Sampler } from "./editor/core.js";
+import { formatSeconds } from "../shared/util.js";
 
 const NTS_STREAMS = {
   1: "https://streams.radiomast.io/nts1",
@@ -413,7 +413,7 @@ export const Nts = {
 
 export function bindNts() {
   ntsPlay.addEventListener("click", async () => {
-    const { Samplette } = await import("./samplette.js");
+    const { Samplette } = await import("./samplette/index.js");
     Samplette.stopPlayback();
     if (Nts.playing) {
       Nts.pause();
