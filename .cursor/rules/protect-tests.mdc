@@ -1,0 +1,12 @@
+---
+description: Ask before changing any test files; keep tests stable as regression locks
+alwaysApply: true
+---
+
+# Protect test files
+
+- Never create, edit, delete, or rewrite test files without explicit user permission first.
+- Test files are regression locks: prefer changing product code to make existing tests pass.
+- Matching paths include `**/*.test.js`, `**/*.test.ts`, `**/*.spec.js`, `**/*.spec.ts`, `**/__tests__/**`, and Vitest/Jest setup files.
+- If a task seems to require a test change, stop and ask: what to change, why, and wait for approval before editing.
+- Reading or running tests is fine without asking.
