@@ -6,7 +6,9 @@ const path = require("path");
 const {
   registerSampletteIpc,
   registerSampletteProtocol,
-} = require("./samplette-main");
+} = require("./samplette");
+
+const projectRoot = path.join(__dirname, "..");
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -22,7 +24,7 @@ function createWindow() {
   });
 
   win.maximize();
-  win.loadFile("index.html");
+  win.loadFile(path.join(projectRoot, "index.html"));
 }
 
 function libraryDir() {
@@ -661,7 +663,12 @@ ipcMain.handle("stems:split", async (event, payload) => {
   fs.mkdirSync(outputDir, { recursive: true });
   fs.writeFileSync(inputPath, Buffer.from(payload.wav));
 
-  const workerPath = path.join(__dirname, "js", "sampler", "stems-worker.mjs");
+  const workerPath = path.join(
+    projectRoot,
+    "js",
+    "sampler",
+    "stems-worker.mjs"
+  );
   const send = (message) => {
     if (!event.sender.isDestroyed()) {
       event.sender.send("stems:progress", message);
@@ -673,7 +680,7 @@ ipcMain.handle("stems:split", async (event, payload) => {
       resolveNodeBinary(),
       [workerPath, inputPath, outputDir],
       {
-        cwd: __dirname,
+        cwd: projectRoot,
         env: process.env,
         stdio: ["ignore", "pipe", "pipe"],
       }

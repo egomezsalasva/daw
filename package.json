@@ -2,7 +2,7 @@
   "name": "daw",
   "version": "0.1.0",
   "description": "Minimal DAW",
-  "main": "main.js",
+  "main": "electron/main.js",
   "scripts": {
     "start": "electron .",
     "test": "vitest run",
