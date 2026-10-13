@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 
 function libraryDir() {
-  const dir = path.join(app.getPath("userData"), "takes");
+  const dir = path.join(app.getPath("userData"), "sample-recordings");
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -34,12 +34,12 @@ function writeIndex(index) {
   fs.writeFileSync(indexPath(), JSON.stringify(index));
 }
 
-function takeId(value) {
+function sampleRecordingId(value) {
   const id = String(value);
   return /^\d+$/.test(id) ? id : null;
 }
 
-/** Safe single path segment matching library folder/take names. */
+/** Safe single path segment matching library folder/sample-recording names. */
 function sanitizeSegment(name) {
   const cleaned = String(name || "")
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "")
@@ -79,9 +79,9 @@ function folderNameChain(index, folderId) {
   return chain;
 }
 
-function uniqueTakeRel(index, entry, claimed) {
+function uniqueSampleRecordingRel(index, entry, claimed) {
   const dirs = folderNameChain(index, entry.folderId);
-  const base = sanitizeSegment(entry.name || `Take ${entry.id}`);
+  const base = sanitizeSegment(entry.name || `Sample recording ${entry.id}`);
   let fileName = `${base}.wav`;
   let rel = toPosixRel(path.join(...dirs, fileName));
   if (claimed.has(rel)) {
@@ -91,7 +91,7 @@ function uniqueTakeRel(index, entry, claimed) {
   return rel;
 }
 
-function resolveExistingTakePath(entry) {
+function resolveExistingSampleRecordingPath(entry) {
   if (entry?.file) {
     const current = absFromRel(entry.file);
     if (fs.existsSync(current)) {
@@ -105,7 +105,7 @@ function resolveExistingTakePath(entry) {
   return null;
 }
 
-function moveTakeFile(fromAbs, toAbs) {
+function moveSampleRecordingFile(fromAbs, toAbs) {
   if (!fromAbs || !toAbs) {
     return false;
   }
@@ -169,7 +169,7 @@ function ensureLibraryFolderDirs(index) {
   }
 }
 
-/** Move take WAVs into folder tree with human-readable names. */
+/** Move sample-recording WAVs into folder tree with human-readable names. */
 function syncLibraryLayout(index) {
   ensureLibraryFolderDirs(index);
   const claimed = new Set();
@@ -178,13 +178,13 @@ function syncLibraryLayout(index) {
   );
   let changed = false;
   for (const entry of ordered) {
-    const rel = uniqueTakeRel(index, entry, claimed);
+    const rel = uniqueSampleRecordingRel(index, entry, claimed);
     claimed.add(rel);
     const toAbs = absFromRel(rel);
-    const fromAbs = resolveExistingTakePath(entry);
+    const fromAbs = resolveExistingSampleRecordingPath(entry);
     if (fromAbs) {
       if (path.resolve(fromAbs) !== path.resolve(toAbs)) {
-        if (moveTakeFile(fromAbs, toAbs)) {
+        if (moveSampleRecordingFile(fromAbs, toAbs)) {
           changed = true;
         }
       }
@@ -221,7 +221,7 @@ function registerLibraryIpc(ipcMain) {
           wav: new Uint8Array(wav),
         });
       } catch {
-        // Skip a take whose file is missing.
+        // Skip a sample recording whose file is missing.
       }
     }
     return {
@@ -233,7 +233,7 @@ function registerLibraryIpc(ipcMain) {
   });
 
   ipcMain.handle("library:save", async (_event, item) => {
-    const id = takeId(item?.id);
+    const id = sampleRecordingId(item?.id);
     if (!id || !item?.wav) {
       return;
     }
@@ -255,7 +255,7 @@ function registerLibraryIpc(ipcMain) {
           : Date.now();
     const entry = {
       id,
-      name: String(item.name || `Take ${id}`),
+      name: String(item.name || `Sample recording ${id}`),
       duration: Number(item.duration) || 0,
       folderId:
         item.folderId != null
@@ -275,7 +275,7 @@ function registerLibraryIpc(ipcMain) {
         .filter((row) => row.id !== id)
         .map((row) => toPosixRel(row.file))
     );
-    const rel = uniqueTakeRel(index, entry, claimed);
+    const rel = uniqueSampleRecordingRel(index, entry, claimed);
     const toAbs = absFromRel(rel);
     fs.mkdirSync(path.dirname(toAbs), { recursive: true });
     fs.writeFileSync(toAbs, Buffer.from(item.wav));
@@ -308,7 +308,7 @@ function registerLibraryIpc(ipcMain) {
   });
 
   ipcMain.handle("library:saveMeta", async (_event, item) => {
-    const id = takeId(item?.id);
+    const id = sampleRecordingId(item?.id);
     if (!id) {
       return;
     }
@@ -367,7 +367,7 @@ function registerLibraryIpc(ipcMain) {
   });
 
   ipcMain.handle("library:remove", async (_event, value) => {
-    const id = takeId(value);
+    const id = sampleRecordingId(value);
     if (!id) {
       return;
     }

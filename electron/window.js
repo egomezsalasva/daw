@@ -14,7 +14,6 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
-
   win.maximize();
   win.loadFile(path.join(projectRoot, "index.html"));
 }
