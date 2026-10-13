@@ -1,5 +1,5 @@
 import { bindExportLoop } from "./js/arrangement/export-loop.js";
-import { bindSong } from "./js/arrangement/song.js";
+import { Song, bindSong } from "./js/arrangement/song.js";
 import { bindTimeline } from "./js/arrangement/timeline.js";
 import { Tracks } from "./js/arrangement/tracks/core.js";
 import "./js/arrangement/tracks/index.js";
@@ -182,3 +182,4 @@ window.addEventListener("resize", () => {
 SampleRecordings.restore().then(() => {
   Sampler.syncTransport();
 });
+Song.restoreLast().catch(() => {});

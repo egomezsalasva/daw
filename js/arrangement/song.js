@@ -172,6 +172,23 @@ export const Song = {
     await this.openLoader();
   },
 
+  /** Reload the song that was open last time the app closed. */
+  async restoreLast() {
+    if (!window.daw?.song?.getLast || !window.daw?.song?.load) {
+      return null;
+    }
+    const name = await window.daw.song.getLast();
+    if (!name) {
+      return null;
+    }
+    const data = await window.daw.song.load(name);
+    if (!data) {
+      return null;
+    }
+    await this.apply(data);
+    return name;
+  },
+
   async apply(data) {
     if (!data?.tracks) {
       return;

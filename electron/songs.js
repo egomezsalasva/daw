@@ -17,7 +17,34 @@ function songName(value) {
   return name || null;
 }
 
+function lastSongPath() {
+  return path.join(app.getPath("userData"), "last-song.json");
+}
+
+function writeLastSong(name) {
+  const clean = songName(name);
+  if (!clean) {
+    try {
+      fs.unlinkSync(lastSongPath());
+    } catch {
+      // Already gone.
+    }
+    return;
+  }
+  fs.writeFileSync(lastSongPath(), JSON.stringify({ name: clean }));
+}
+
+function readLastSong() {
+  try {
+    const data = JSON.parse(fs.readFileSync(lastSongPath(), "utf8"));
+    return songName(data?.name);
+  } catch {
+    return null;
+  }
+}
+
 function registerSongsIpc(ipcMain) {
+  ipcMain.handle("song:getLast", async () => readLastSong());
   ipcMain.handle("song:list", async () => {
     try {
       return fs
@@ -100,6 +127,7 @@ function registerSongsIpc(ipcMain) {
       },
     };
     fs.writeFileSync(path.join(dir, "song.json"), JSON.stringify(payload));
+    writeLastSong(name);
     return true;
   });
 
@@ -128,6 +156,7 @@ function registerSongsIpc(ipcMain) {
           }
         });
       });
+      writeLastSong(name);
       return { ...data, clipWavs };
     } catch {
       return null;
@@ -141,6 +170,9 @@ function registerSongsIpc(ipcMain) {
     }
     try {
       removeDir(path.join(songsDir(), name));
+      if (readLastSong() === name) {
+        writeLastSong(null);
+      }
       return true;
     } catch {
       return false;
@@ -148,4 +180,4 @@ function registerSongsIpc(ipcMain) {
   });
 }
 
-module.exports = { registerSongsIpc };
+module.exports = { registerSongsIpc, songName, readLastSong, writeLastSong };
