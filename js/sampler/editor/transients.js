@@ -124,6 +124,7 @@ export const transientsApi = {
     if (SampleRecordings.selectedId) {
       SlicePack.relocate(SampleRecordings.selectedId, from, current);
     }
+    this.syncBatchUi?.();
     this.draw();
     this.storeMap();
     return true;
@@ -175,6 +176,7 @@ export const transientsApi = {
     this.syncPitchKeys();
     this.syncLetterKeys();
     this.syncMidiKeys?.();
+    this.syncBatchUi?.();
     this.draw();
     this.storeMap();
     return true;
@@ -190,7 +192,7 @@ export const transientsApi = {
       if (!this.buffer) {
         status.textContent = "";
       } else if (this.batchOpen) {
-        const count = this.batchStarts.length;
+        const count = this.currentBatchEntries?.().length ?? 0;
         status.textContent =
           count === 0
             ? "Batch open — right-click slices to add"

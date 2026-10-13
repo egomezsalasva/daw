@@ -1,4 +1,8 @@
 import { Sampler } from "../editor/core.js";
+import {
+  batchEntriesFromBinding,
+  normalizeBatchEntries,
+} from "../editor/batch-entries.js";
 import { isDefaultFilter, normalizeFilter } from "../editor/filter-map.js";
 import { clampReverb } from "../editor/reverb-map.js";
 
@@ -21,39 +25,45 @@ export const slicePackCoreApi = {
 
   letterFor(takeId, start, semitone, pitched) {
     const sample = Number(start);
+    const id = String(takeId);
     return (
       Object.keys(this.keys).find((letter) => {
         const binding = this.keys[letter];
         if (
-          binding.takeId !== String(takeId) ||
           binding.semitone !== semitone ||
           Boolean(binding.pitched) !== Boolean(pitched)
         ) {
           return false;
         }
-        if (binding.random && Array.isArray(binding.starts)) {
-          return binding.starts.map(Number).includes(sample);
+        const entries = batchEntriesFromBinding(binding);
+        if (binding.random && entries.length > 1) {
+          return entries.some(
+            (entry) => entry.takeId === id && entry.start === sample
+          );
         }
-        return binding.start === sample;
+        return binding.takeId === id && binding.start === sample;
       }) || null
     );
   },
 
   midiFor(takeId, start, semitone, pitched) {
     const sample = Number(start);
+    const id = String(takeId);
     const found = Object.keys(this.midi).find((note) => {
       const binding = this.midi[note];
       if (
-        binding.takeId !== String(takeId) ||
         binding.semitone !== semitone ||
         Boolean(binding.pitched) !== Boolean(pitched)
       ) {
         return false;
       }
-      if (binding.random && Array.isArray(binding.starts)) {
-        return binding.starts.map(Number).includes(sample);
+      const entries = batchEntriesFromBinding(binding);
+      if (binding.random && entries.length > 1) {
+        return entries.some(
+          (entry) => entry.takeId === id && entry.start === sample
+        );
       }
-      return binding.start === sample;
+      return binding.takeId === id && binding.start === sample;
     });
     return found == null ? null : Number(found);
   },
@@ -79,17 +89,23 @@ export const slicePackCoreApi = {
         shape.filterHigh = filter.high;
       }
     }
-    const starts = Array.isArray(binding.starts)
-      ? [
-          ...new Set(
-            binding.starts.map(Number).filter((value) => Number.isFinite(value))
-          ),
-        ].sort((left, right) => left - right)
-      : [];
-    if (binding.random && starts.length > 1) {
+    const entries = normalizeBatchEntries(
+      Array.isArray(binding.entries) && binding.entries.length
+        ? binding.entries
+        : binding.random && Array.isArray(binding.starts)
+          ? binding.starts
+          : [],
+      sampleRecordingId
+    );
+    if (binding.random && entries.length > 1) {
       shape.random = true;
-      shape.starts = starts;
-      shape.start = starts[0];
+      shape.entries = entries;
+      shape.starts = entries
+        .filter((entry) => entry.takeId === entries[0].takeId)
+        .map((entry) => entry.start);
+      shape.takeId = entries[0].takeId;
+      shape.sampleRecordingId = entries[0].takeId;
+      shape.start = entries[0].start;
     }
     return shape;
   },

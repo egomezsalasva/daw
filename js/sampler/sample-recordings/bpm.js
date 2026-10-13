@@ -58,6 +58,27 @@ export const bpmApi = {
     ].sort((left, right) => left - right);
   },
 
+  /** Scale batch lists that may be numbers or `{ takeId, start }` entries. */
+  scaleBatchEntries(list, ratio, maxSample, takeId) {
+    if (!Array.isArray(list)) {
+      return [];
+    }
+    const id = String(takeId || "");
+    return list.map((item) => {
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        const entryTake = String(item.takeId ?? item.sampleRecordingId ?? "");
+        if (entryTake && entryTake !== id) {
+          return { takeId: entryTake, start: Number(item.start) };
+        }
+        return {
+          takeId: entryTake || id,
+          start: this.scaleSampleIndex(item.start, ratio, maxSample),
+        };
+      }
+      return this.scaleSampleIndex(item, ratio, maxSample);
+    });
+  },
+
   scaleSampleKeyedMap(map, ratio, maxSample) {
     const next = {};
     Object.entries(map || {}).forEach(([key, value]) => {
@@ -67,7 +88,7 @@ export const bpmApi = {
     return next;
   },
 
-  scaleSampleRecordingMap(map, ratio, maxSample) {
+  scaleSampleRecordingMap(map, ratio, maxSample, takeId = null) {
     const source = map && typeof map === "object" ? map : {};
     const pitchKeys = {};
     Object.entries(source.pitchKeys || {}).forEach(([letter, binding]) => {
@@ -91,11 +112,21 @@ export const bpmApi = {
     });
     const chunkBatches = {};
     Object.entries(source.chunkBatches || {}).forEach(([letter, starts]) => {
-      chunkBatches[letter] = this.scaleSampleList(starts, ratio, maxSample);
+      chunkBatches[letter] = this.scaleBatchEntries(
+        starts,
+        ratio,
+        maxSample,
+        takeId
+      );
     });
     const midiBatches = {};
     Object.entries(source.midiBatches || {}).forEach(([note, starts]) => {
-      midiBatches[note] = this.scaleSampleList(starts, ratio, maxSample);
+      midiBatches[note] = this.scaleBatchEntries(
+        starts,
+        ratio,
+        maxSample,
+        takeId
+      );
     });
     return {
       ...source,
@@ -173,7 +204,8 @@ export const bpmApi = {
       const scaledMap = this.scaleSampleRecordingMap(
         map,
         sampleRatio,
-        maxSample
+        maxSample,
+        item.id
       );
       const rounded =
         Math.abs(newBpm - Math.round(newBpm)) < 0.05

@@ -1,5 +1,9 @@
 import { SampleRecordings } from "../sample-recordings/index.js";
 import { Sampler } from "../editor/core.js";
+import {
+  batchEntriesFromBinding,
+  normalizeBatchEntries,
+} from "../editor/batch-entries.js";
 import { isDefaultFilter, normalizeFilter } from "../editor/filter-map.js";
 import { clampReverb } from "../editor/reverb-map.js";
 
@@ -26,60 +30,69 @@ export const slicePackImportApi = {
       ranges.find((range) => range.start === start)?.end ?? start;
 
     const batchStarts = new Set();
+    const takeId = String(sampleRecordingId);
     Object.entries(map?.chunkBatches || {}).forEach(([letter, starts]) => {
       const key = String(letter || "").toLowerCase();
-      const list = Array.isArray(starts)
-        ? [
-            ...new Set(
-              starts.map(Number).filter((value) => Number.isFinite(value))
-            ),
-          ].sort((left, right) => left - right)
-        : [];
-      if (!key || key.length !== 1 || list.length < 2 || this.keys[key]) {
+      const entries = normalizeBatchEntries(starts, takeId);
+      if (!key || key.length !== 1 || entries.length < 2 || this.keys[key]) {
         return;
       }
-      list.forEach((sample) => batchStarts.add(sample));
+      entries.forEach((entry) => {
+        if (entry.takeId === takeId) {
+          batchStarts.add(entry.start);
+        }
+      });
+      const first = entries[0];
       this.keys[key] = this.attachFilter(
         {
-          takeId: String(sampleRecordingId),
-          start: list[0],
-          end: endOf(list[0]),
-          starts: list,
+          takeId: first.takeId,
+          start: first.start,
+          end: first.takeId === takeId ? endOf(first.start) : first.start,
+          entries,
+          starts: entries
+            .filter((entry) => entry.takeId === first.takeId)
+            .map((entry) => entry.start),
           random: true,
           semitone: 0,
           pitched: false,
-          reverb: clampReverb(map?.sliceReverb?.[list[0]]),
+          reverb: clampReverb(map?.sliceReverb?.[first.start]),
         },
         map,
-        list[0]
+        first.start
       );
     });
     Object.entries(map?.midiBatches || {}).forEach(([note, starts]) => {
       const key = String(Number(note));
-      const list = Array.isArray(starts)
-        ? [
-            ...new Set(
-              starts.map(Number).filter((value) => Number.isFinite(value))
-            ),
-          ].sort((left, right) => left - right)
-        : [];
-      if (!Number.isFinite(Number(note)) || list.length < 2 || this.midi[key]) {
+      const entries = normalizeBatchEntries(starts, takeId);
+      if (
+        !Number.isFinite(Number(note)) ||
+        entries.length < 2 ||
+        this.midi[key]
+      ) {
         return;
       }
-      list.forEach((sample) => batchStarts.add(sample));
+      entries.forEach((entry) => {
+        if (entry.takeId === takeId) {
+          batchStarts.add(entry.start);
+        }
+      });
+      const first = entries[0];
       this.midi[key] = this.attachFilter(
         {
-          takeId: String(sampleRecordingId),
-          start: list[0],
-          end: endOf(list[0]),
-          starts: list,
+          takeId: first.takeId,
+          start: first.start,
+          end: first.takeId === takeId ? endOf(first.start) : first.start,
+          entries,
+          starts: entries
+            .filter((entry) => entry.takeId === first.takeId)
+            .map((entry) => entry.start),
           random: true,
           semitone: 0,
           pitched: false,
-          reverb: clampReverb(map?.sliceReverb?.[list[0]]),
+          reverb: clampReverb(map?.sliceReverb?.[first.start]),
         },
         map,
-        list[0]
+        first.start
       );
     });
 
@@ -235,60 +248,77 @@ export const slicePackImportApi = {
     const id = String(takeId);
     const sample = Number(start);
     let changed = false;
+    const pruneRandom = (map, key, binding) => {
+      if (!binding?.random) {
+        return false;
+      }
+      const entries = batchEntriesFromBinding(binding);
+      const next = entries.filter(
+        (entry) =>
+          !(String(entry.takeId) === id && Number(entry.start) === sample)
+      );
+      if (next.length === entries.length) {
+        return false;
+      }
+      if (next.length < 2) {
+        delete map[key];
+      } else {
+        binding.entries = next;
+        binding.takeId = next[0].takeId;
+        binding.sampleRecordingId = next[0].takeId;
+        binding.start = next[0].start;
+        binding.starts = next
+          .filter((entry) => entry.takeId === next[0].takeId)
+          .map((entry) => entry.start);
+        binding.random = true;
+        const item = SampleRecordings.items.find(
+          (row) => String(row.id) === next[0].takeId
+        );
+        if (item && SampleRecordings.selectedId === next[0].takeId) {
+          const range = Sampler.sliceRanges?.().find(
+            (row) => row.start === next[0].start
+          );
+          if (range) {
+            binding.end = range.end;
+          }
+        }
+      }
+      return true;
+    };
     Object.keys(this.keys).forEach((letter) => {
       const binding = this.keys[letter];
-      if (binding.takeId !== id) {
-        return;
-      }
-      if (binding.random && Array.isArray(binding.starts)) {
-        const next = binding.starts
-          .map(Number)
-          .filter((value) => value !== sample);
-        if (next.length === binding.starts.length) {
-          return;
-        }
+      if (pruneRandom(this.keys, letter, binding)) {
         changed = true;
-        if (next.length > 1) {
-          binding.starts = next;
-          binding.start = next[0];
-        } else {
-          delete this.keys[letter];
-        }
         return;
       }
-      if (binding.start === sample) {
+      if (binding.takeId === id && binding.start === sample) {
         delete this.keys[letter];
         changed = true;
       }
     });
     Object.keys(this.midi).forEach((note) => {
       const binding = this.midi[note];
-      if (binding.takeId !== id) {
-        return;
-      }
-      if (binding.random && Array.isArray(binding.starts)) {
-        const next = binding.starts
-          .map(Number)
-          .filter((value) => value !== sample);
-        if (next.length === binding.starts.length) {
-          return;
-        }
+      if (pruneRandom(this.midi, note, binding)) {
         changed = true;
-        if (next.length > 1) {
-          binding.starts = next;
-          binding.start = next[0];
-        } else {
-          delete this.midi[note];
-        }
         return;
       }
-      if (binding.start === sample) {
+      if (binding.takeId === id && binding.start === sample) {
         delete this.midi[note];
         changed = true;
       }
     });
     if (changed) {
       Sampler.pullFromSlicePack();
+      if (Sampler.batchOpen || Sampler.batchStarts?.length) {
+        Sampler.batchStarts = normalizeBatchEntries(
+          Sampler.batchStarts,
+          SampleRecordings.selectedId
+        ).filter(
+          (entry) =>
+            !(String(entry.takeId) === id && Number(entry.start) === sample)
+        );
+        Sampler.syncBatchUi?.();
+      }
     }
   },
 };

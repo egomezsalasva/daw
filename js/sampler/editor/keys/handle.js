@@ -10,7 +10,7 @@ export const keysHandleApi = {
       return;
     }
     Tracks.recordHitKeyAt = performance.now();
-    if (this.batchOpen && this.batchStarts.length >= 2) {
+    if (this.batchOpen && this.currentBatchEntries().length >= 2) {
       const existing = SlicePack.get(letter);
       if (existing?.random && this.batchMatchesBinding?.(existing)) {
         this.recallLetter(existing);
@@ -19,6 +19,11 @@ export const keysHandleApi = {
       if (this.tryAssignBatchLetter?.(letter)) {
         return;
       }
+      // While batching, never override keys or assign slices to a new letter.
+      if (existing) {
+        this.recallLetter(existing);
+      }
+      return;
     }
     const binding = SlicePack.get(letter);
     if (binding) {
@@ -89,7 +94,7 @@ export const keysHandleApi = {
       return;
     }
     Tracks.recordHitKeyAt = performance.now();
-    if (this.batchOpen && this.batchStarts.length >= 2) {
+    if (this.batchOpen && this.currentBatchEntries().length >= 2) {
       const existing = SlicePack.getMidi(n);
       if (existing?.random && this.batchMatchesBinding?.(existing)) {
         this.recallLetter(existing);
@@ -98,6 +103,10 @@ export const keysHandleApi = {
       if (this.tryAssignBatchMidi?.(n)) {
         return;
       }
+      if (existing) {
+        this.recallLetter(existing);
+      }
+      return;
     }
     const binding = SlicePack.getMidi(n);
     if (binding) {

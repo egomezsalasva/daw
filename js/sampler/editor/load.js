@@ -87,6 +87,7 @@ export const loadApi = {
     this.resetView();
     this.syncSlices();
     this.syncPitchKeys();
+    this.syncBatchUi?.();
   },
   clear(message) {
     this.buffer = null;
@@ -131,6 +132,7 @@ export const loadApi = {
     this.syncTransport();
     this.syncSlices();
     this.syncPitchKeys();
+    this.syncBatchUi?.();
     this.draw();
   },
   bufferFromPreview() {

@@ -23,6 +23,8 @@ export const Sampler = {
   batchMidi: null,
   sliceMenu: null,
   sliceMenuStart: null,
+  batchTileMenu: null,
+  batchTileMenuEntry: null,
   chunkKeys: {},
   chunkMidi: {},
   sliceReverb: {},

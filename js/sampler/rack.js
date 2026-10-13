@@ -141,6 +141,9 @@ export function bindRack() {
   document.getElementById("batchClear")?.addEventListener("click", () => {
     Sampler.clearBatchStarts();
   });
+  document.getElementById("batchNew")?.addEventListener("click", () => {
+    Sampler.newBatch();
+  });
   document
     .getElementById("sliceSensitivity")
     .addEventListener("input", (event) => {

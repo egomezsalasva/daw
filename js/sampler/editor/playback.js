@@ -148,15 +148,23 @@ export const playbackApi = {
     );
   },
   playBinding(item, binding) {
-    if (!item?.buffer) {
+    const pick = this.pickBatchEntry?.(binding) || {
+      takeId: String(binding?.takeId || item?.id || ""),
+      start: Number(binding?.start) || 0,
+    };
+    const target =
+      SampleRecordings.items.find(
+        (entry) => String(entry.id) === String(pick.takeId)
+      ) || item;
+    if (!target?.buffer) {
       return false;
     }
-    const buffer = item.buffer;
+    const buffer = target.buffer;
     const rate = buffer.sampleRate;
-    let start = Math.floor(this.pickBatchStart(binding));
-    const resolved = this.rangeForItem(item, start);
+    let start = Math.floor(pick.start);
+    const resolved = this.rangeForItem(target, start);
     start = resolved?.start ?? start;
-    let end = resolved?.end ?? Math.floor(Number(binding.end) || 0);
+    let end = resolved?.end ?? Math.floor(Number(binding?.end) || 0);
     if (end <= start) {
       end = buffer.length;
     }
@@ -169,21 +177,42 @@ export const playbackApi = {
       { start, end },
       Number(binding.semitone) || 0,
       buffer,
-      String(item.id),
+      String(target.id),
       Boolean(binding.pitched),
-      this.reverbFor(start, String(item.id), binding),
-      this.filterFor(start, String(item.id), binding)
+      this.reverbFor(start, String(target.id), binding),
+      this.filterFor(start, String(target.id), binding)
     );
     return true;
+  },
+  /** Cached slice ranges per sample (avoid re-scanning audio on every play/UI build). */
+  rangeCacheFor(item) {
+    if (!item?.buffer) {
+      return [];
+    }
+    const key = String(item.id);
+    if (!this._itemRangeCaches) {
+      this._itemRangeCaches = new Map();
+    }
+    const prev = this._itemRangeCaches.get(key);
+    if (prev && prev.map === item.map && prev.buffer === item.buffer) {
+      return prev.ranges;
+    }
+    const ranges = this.rangesFromMap(item.buffer, item.map);
+    this._itemRangeCaches.set(key, {
+      map: item.map,
+      buffer: item.buffer,
+      ranges,
+    });
+    return ranges;
   },
   rangeForItem(item, start) {
     if (!item?.buffer) {
       return null;
     }
     const ranges =
-      item.id === SampleRecordings.selectedId
+      String(item.id) === String(SampleRecordings.selectedId)
         ? this.sliceRanges()
-        : this.rangesFromMap(item.buffer, item.map);
+        : this.rangeCacheFor(item);
     return (
       ranges.find((range) => range.start === start) || {
         start,
@@ -218,7 +247,7 @@ export const playbackApi = {
     if (!buffer) {
       return;
     }
-    this.stopPlayback();
+    this.stopPlayback({ audioOnly: true });
     const ctx = this.context();
     ctx.resume();
     const source = ctx.createBufferSource();
@@ -261,15 +290,17 @@ export const playbackApi = {
     if (recorded && typeof recorded.catch === "function") {
       recorded.catch(() => {});
     }
+    // Audio first — defer DOM/waveform work so key→sound stays tight.
     this.syncTransport();
-    this.syncPitchKeys();
-    this.syncLetterKeys();
-    this.syncMidiKeys?.();
-    if (this.batchOpen) {
-      this.syncBatchUi?.();
-    }
-    this.tickPlayhead();
-    this.draw();
+    requestAnimationFrame(() => {
+      if (this.source !== source) {
+        return;
+      }
+      this.syncPlayingHighlights?.();
+      this.syncPitchKeys();
+      this.tickPlayhead();
+      this.draw();
+    });
   },
   tickPlayhead() {
     if (!this.playing) {
@@ -284,7 +315,7 @@ export const playbackApi = {
       this.playRaf = null;
     }
   },
-  stopPlayback() {
+  stopPlayback({ audioOnly = false } = {}) {
     this.stopPlayhead();
     if (this.source) {
       this.source.onended = null;
@@ -301,13 +332,12 @@ export const playbackApi = {
     this.playRange = null;
     this.playBinding = null;
     this.playRate = 1;
-    this.syncTransport();
-    this.syncPitchKeys();
-    this.syncLetterKeys();
-    this.syncMidiKeys?.();
-    if (this.batchOpen) {
-      this.syncBatchUi?.();
+    if (audioOnly) {
+      return;
     }
+    this.syncTransport();
+    this.syncPlayingHighlights?.();
+    this.syncPitchKeys();
     this.draw();
   },
 };

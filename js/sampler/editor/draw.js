@@ -125,7 +125,10 @@ export const drawApi = {
         this.playBinding.takeId === SampleRecordings.selectedId &&
         (this.playBinding.start === origin ||
           this.playBinding.start === range.start);
-      const inBatch = this.batchStarts.includes(range.start);
+      const inBatch = this.batchHasEntry?.(
+        SampleRecordings.selectedId,
+        range.start
+      );
       if (inBatch) {
         waveformCtx.fillStyle = "rgba(120, 168, 220, 0.22)";
         waveformCtx.fillRect(x, 0, chunkWidth, height);

@@ -971,6 +971,7 @@
                   ></span>
                   <div class="batch-panel-actions">
                     <button id="batchClear" type="button">Clear</button>
+                    <button id="batchNew" type="button">New batch</button>
                     <button id="batchClose" type="button">Back</button>
                   </div>
                 </div>
@@ -983,123 +984,129 @@
               <p class="sampler-hint" id="samplerHint">Drop an audio file</p>
             </div>
             <aside class="sampler-fx" aria-label="Sampler controls">
-              <div class="fx-block">
-                <span class="fx-label">Chop</span>
-                <label class="slice-slider">
-                  <input
-                    id="sliceSensitivity"
-                    type="range"
-                    min="1"
-                    max="3"
-                    step="1"
-                    value="1"
-                    aria-label="Transient sensitivity"
-                    disabled
-                  />
-                </label>
+              <div class="fx-block fx-batches-block" id="batchListBlock" hidden>
+                <span class="fx-label">Batches</span>
+                <div class="batch-list" id="batchList"></div>
               </div>
-              <div class="fx-block fx-bpm-block">
-                <span class="fx-label">BPM</span>
-                <div class="sampler-bpm-row">
-                  <label class="sampler-bpm">
+              <div class="sampler-fx-controls" id="samplerFxControls">
+                <div class="fx-block">
+                  <span class="fx-label">Chop</span>
+                  <label class="slice-slider">
                     <input
-                      id="sampleBpm"
-                      type="number"
-                      min="20"
-                      max="400"
-                      step="0.1"
-                      value=""
-                      aria-label="Sample tempo BPM"
-                      title="Retarget sample tempo (slices follow)"
+                      id="sliceSensitivity"
+                      type="range"
+                      min="1"
+                      max="3"
+                      step="1"
+                      value="1"
+                      aria-label="Transient sensitivity"
                       disabled
                     />
                   </label>
-                  <button
-                    id="sampleBpmReset"
-                    type="button"
-                    class="sampler-bpm-reset"
-                    title="Reset to original tempo"
-                    disabled
-                  >
-                    original
-                  </button>
                 </div>
-              </div>
-              <div class="fx-block fx-filter-block">
-                <span class="fx-label">Freq</span>
-                <div
-                  class="slice-slider freq-slider"
-                  id="freqSlider"
-                  role="group"
-                  aria-label="Frequency cutoffs"
-                >
-                  <div class="freq-track" aria-hidden="true">
-                    <div class="freq-fill" id="freqFill"></div>
+                <div class="fx-block fx-bpm-block">
+                  <span class="fx-label">BPM</span>
+                  <div class="sampler-bpm-row">
+                    <label class="sampler-bpm">
+                      <input
+                        id="sampleBpm"
+                        type="number"
+                        min="20"
+                        max="400"
+                        step="0.1"
+                        value=""
+                        aria-label="Sample tempo BPM"
+                        title="Retarget sample tempo (slices follow)"
+                        disabled
+                      />
+                    </label>
+                    <button
+                      id="sampleBpmReset"
+                      type="button"
+                      class="sampler-bpm-reset"
+                      title="Reset to original tempo"
+                      disabled
+                    >
+                      original
+                    </button>
                   </div>
-                  <input
-                    type="range"
-                    class="freq-range is-high"
-                    id="freqHigh"
-                    min="0"
-                    max="1000"
-                    step="1"
-                    value="1000"
-                    aria-label="Low-pass cutoff"
-                  />
-                  <input
-                    type="range"
-                    class="freq-range is-low"
-                    id="freqLow"
-                    min="0"
-                    max="1000"
-                    step="1"
-                    value="0"
-                    aria-label="High-pass cutoff"
-                  />
-                  <span class="freq-tip" id="freqTip" aria-hidden="true"
-                    >20 Hz</span
-                  >
                 </div>
-              </div>
-              <div class="fx-knobs">
-                <div class="fx-block fx-knob-block">
-                  <span class="fx-label">Vol</span>
-                  <button
-                    id="sampleVolume"
-                    type="button"
-                    class="knob"
-                    role="slider"
-                    aria-label="Sample volume"
-                    aria-valuemin="-12"
-                    aria-valuemax="12"
-                    aria-valuenow="0"
-                    aria-valuetext="0 decibels"
+                <div class="fx-block fx-filter-block">
+                  <span class="fx-label">Freq</span>
+                  <div
+                    class="slice-slider freq-slider"
+                    id="freqSlider"
+                    role="group"
+                    aria-label="Frequency cutoffs"
                   >
-                    <span class="knob-face" aria-hidden="true">
-                      <span class="knob-tick"></span>
-                    </span>
-                    <span class="knob-tip" aria-hidden="true">0 dB</span>
-                  </button>
+                    <div class="freq-track" aria-hidden="true">
+                      <div class="freq-fill" id="freqFill"></div>
+                    </div>
+                    <input
+                      type="range"
+                      class="freq-range is-high"
+                      id="freqHigh"
+                      min="0"
+                      max="1000"
+                      step="1"
+                      value="1000"
+                      aria-label="Low-pass cutoff"
+                    />
+                    <input
+                      type="range"
+                      class="freq-range is-low"
+                      id="freqLow"
+                      min="0"
+                      max="1000"
+                      step="1"
+                      value="0"
+                      aria-label="High-pass cutoff"
+                    />
+                    <span class="freq-tip" id="freqTip" aria-hidden="true"
+                      >20 Hz</span
+                    >
+                  </div>
                 </div>
-                <div class="fx-block fx-knob-block">
-                  <span class="fx-label">Rev</span>
-                  <button
-                    id="sliceReverb"
-                    type="button"
-                    class="knob"
-                    role="slider"
-                    aria-label="Slice reverb"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    aria-valuenow="0"
-                    aria-valuetext="0 percent"
-                    disabled
-                  >
-                    <span class="knob-face" aria-hidden="true">
-                      <span class="knob-tick"></span>
-                    </span>
-                    <span class="knob-tip" aria-hidden="true">0%</span>
-                  </button>
+                <div class="fx-knobs">
+                  <div class="fx-block fx-knob-block">
+                    <span class="fx-label">Vol</span>
+                    <button
+                      id="sampleVolume"
+                      type="button"
+                      class="knob"
+                      role="slider"
+                      aria-label="Sample volume"
+                      aria-valuemin="-12"
+                      aria-valuemax="12"
+                      aria-valuenow="0"
+                      aria-valuetext="0 decibels"
+                    >
+                      <span class="knob-face" aria-hidden="true">
+                        <span class="knob-tick"></span>
+                      </span>
+                      <span class="knob-tip" aria-hidden="true">0 dB</span>
+                    </button>
+                  </div>
+                  <div class="fx-block fx-knob-block">
+                    <span class="fx-label">Rev</span>
+                    <button
+                      id="sliceReverb"
+                      type="button"
+                      class="knob"
+                      role="slider"
+                      aria-label="Slice reverb"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                      aria-valuenow="0"
+                      aria-valuetext="0 percent"
+                      disabled
+                    >
+                      <span class="knob-face" aria-hidden="true">
+                        <span class="knob-tick"></span>
+                      </span>
+                      <span class="knob-tip" aria-hidden="true">0%</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </aside>

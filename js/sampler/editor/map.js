@@ -4,6 +4,7 @@ import {
 } from "../../shared/audio.js";
 import { SampleRecordings } from "../sample-recordings/index.js";
 import { SlicePack } from "../slice-pack/index.js";
+import { batchEntriesFromBinding } from "./batch-entries.js";
 import { readFilterMap } from "./filter-map.js";
 import { readReverbMap } from "./reverb-map.js";
 
@@ -11,26 +12,24 @@ export const mapApi = {
   exportMap() {
     const chunkBatches = {};
     const midiBatches = {};
-    const takeId = SampleRecordings.selectedId;
+    const takeId = SampleRecordings.selectedId
+      ? String(SampleRecordings.selectedId)
+      : "";
     if (takeId) {
       Object.entries(SlicePack.keys).forEach(([letter, binding]) => {
-        if (
-          binding.takeId === String(takeId) &&
-          binding.random &&
-          Array.isArray(binding.starts) &&
-          binding.starts.length > 1
-        ) {
-          chunkBatches[letter] = binding.starts.slice();
+        const entries = batchEntriesFromBinding(binding);
+        if (binding.random && entries.length > 1) {
+          if (entries.some((entry) => entry.takeId === takeId)) {
+            chunkBatches[letter] = entries;
+          }
         }
       });
       Object.entries(SlicePack.midi || {}).forEach(([note, binding]) => {
-        if (
-          binding.takeId === String(takeId) &&
-          binding.random &&
-          Array.isArray(binding.starts) &&
-          binding.starts.length > 1
-        ) {
-          midiBatches[note] = binding.starts.slice();
+        const entries = batchEntriesFromBinding(binding);
+        if (binding.random && entries.length > 1) {
+          if (entries.some((entry) => entry.takeId === takeId)) {
+            midiBatches[note] = entries;
+          }
         }
       });
     }
@@ -239,6 +238,7 @@ export const mapApi = {
       SlicePack.refreshEnds(SampleRecordings.selectedId);
       this.pullFromSlicePack();
     }
+    this.syncBatchUi?.();
     this.draw();
     this.storeMap();
   },

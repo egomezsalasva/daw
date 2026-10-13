@@ -48,6 +48,7 @@ export const samplerApi = {
 
   openInSampler(id) {
     this.loadIntoSampler(id);
+    Sampler.closeBatchPanel?.();
     Rack.setTab("sampler");
   },
 

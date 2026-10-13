@@ -2,7 +2,27 @@ import { Tracks } from "../../../arrangement/tracks/core.js";
 import { SampleRecordings } from "../../sample-recordings/index.js";
 import { midiNoteName } from "../../../shared/midi-notes.js";
 import { SlicePack } from "../../slice-pack/index.js";
+import { batchEntriesFromBinding } from "../batch-entries.js";
 import { samplerDrop, waveformCanvas } from "../dom.js";
+
+function bindingIsPlaying(binding, voice, playing) {
+  if (!playing || !voice || !binding) {
+    return false;
+  }
+  if (binding.random) {
+    return batchEntriesFromBinding(binding).some(
+      (entry) =>
+        entry.takeId === String(voice.takeId) &&
+        entry.start === Number(voice.start)
+    );
+  }
+  return (
+    String(voice.takeId) === String(binding.takeId) &&
+    voice.semitone === binding.semitone &&
+    Boolean(voice.pitched) === Boolean(binding.pitched) &&
+    Number(voice.start) === Number(binding.start)
+  );
+}
 
 export const keysSyncApi = {
   makeChunkBadge(label, left, top, onClear) {
@@ -142,6 +162,43 @@ export const keysSyncApi = {
     this.syncPitchKeys();
   },
 
+  /** Cheap play-state update — no DOM rebuild / peak redraw. */
+  syncPlayingHighlights() {
+    const voice = this.playBinding;
+    const playing = Boolean(this.playing && voice);
+    document.querySelectorAll("#letterKeys .letter-key").forEach((button) => {
+      const letter = String(
+        button.dataset.letter || button.textContent || ""
+      ).toLowerCase();
+      button.classList.toggle(
+        "is-playing",
+        bindingIsPlaying(SlicePack.keys[letter], voice, playing)
+      );
+    });
+    document.querySelectorAll("#midiKeys .midi-key").forEach((button) => {
+      const label = String(button.textContent || "");
+      const note = Object.keys(SlicePack.midi || {}).find(
+        (value) => midiNoteName(Number(value)) === label
+      );
+      button.classList.toggle(
+        "is-playing",
+        bindingIsPlaying(
+          note != null ? SlicePack.midi[String(note)] : null,
+          voice,
+          playing
+        )
+      );
+    });
+    document.querySelectorAll("#batchGrid .batch-tile").forEach((tile) => {
+      tile.classList.toggle(
+        "is-playing",
+        playing &&
+          String(tile.dataset.takeId) === String(voice.takeId) &&
+          Number(tile.dataset.start) === Number(voice.start)
+      );
+    });
+  },
+
   syncLetterKeys() {
     const root = document.getElementById("letterKeys");
     if (!root) {
@@ -158,16 +215,10 @@ export const keysSyncApi = {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "letter-key";
-      const playing =
-        this.playing &&
-        this.playBinding &&
-        this.playBinding.takeId === binding.takeId &&
-        this.playBinding.semitone === binding.semitone &&
-        Boolean(this.playBinding.pitched) === Boolean(binding.pitched) &&
-        (binding.random && Array.isArray(binding.starts)
-          ? binding.starts.map(Number).includes(Number(this.playBinding.start))
-          : this.playBinding.start === binding.start);
-      button.classList.toggle("is-playing", Boolean(playing));
+      button.classList.toggle(
+        "is-playing",
+        bindingIsPlaying(binding, this.playBinding, this.playing)
+      );
       button.textContent = letter.toUpperCase();
       const item = SampleRecordings.items.find(
         (entry) => entry.id === binding.takeId
@@ -179,13 +230,16 @@ export const keysSyncApi = {
         : binding.random
           ? `${letter.toUpperCase()} · ${item?.name || "clip"} · random batch`
           : `${letter.toUpperCase()} · ${item?.name || "clip"}`;
+      button.dataset.letter = letter;
       button.addEventListener("mousedown", (event) => event.preventDefault());
       button.addEventListener("click", () => {
         Tracks.recordHitKeyAt = performance.now();
-        this.recallLetter(binding);
+        // Same path as keyboard — play only, no pack/UI rebuild.
+        this.recallLetter(SlicePack.get(letter) || binding);
       });
       root.append(button);
     });
+    this.syncBatchListUi?.();
   },
 
   syncMidiKeys() {
@@ -207,16 +261,10 @@ export const keysSyncApi = {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "letter-key midi-key";
-      const playing =
-        this.playing &&
-        this.playBinding &&
-        this.playBinding.takeId === binding.takeId &&
-        this.playBinding.semitone === binding.semitone &&
-        Boolean(this.playBinding.pitched) === Boolean(binding.pitched) &&
-        (binding.random && Array.isArray(binding.starts)
-          ? binding.starts.map(Number).includes(Number(this.playBinding.start))
-          : this.playBinding.start === binding.start);
-      button.classList.toggle("is-playing", Boolean(playing));
+      button.classList.toggle(
+        "is-playing",
+        bindingIsPlaying(binding, this.playBinding, this.playing)
+      );
       button.textContent = midiNoteName(note);
       const item = SampleRecordings.items.find(
         (entry) => entry.id === binding.takeId

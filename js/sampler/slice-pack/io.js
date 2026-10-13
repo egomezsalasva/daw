@@ -1,5 +1,6 @@
 import { SampleRecordings } from "../sample-recordings/index.js";
 import { Sampler } from "../editor/core.js";
+import { playbackApi } from "../editor/playback.js";
 import {
   isDefaultFilter,
   normalizeFilter,
@@ -13,13 +14,17 @@ export const slicePackIoApi = {
     if (!binding) {
       return false;
     }
+    const pick = Sampler.pickBatchEntry?.(binding) || {
+      takeId: String(binding.takeId || ""),
+      start: Number(binding.start) || 0,
+    };
     const item = SampleRecordings.items.find(
-      (entry) => entry.id === binding.takeId
+      (entry) => String(entry.id) === String(pick.takeId || binding.takeId)
     );
     if (!item?.buffer) {
       return false;
     }
-    return Sampler.playBinding(item, binding);
+    return playbackApi.playBinding.call(Sampler, item, binding);
   },
 
   apply(data) {
@@ -35,6 +40,7 @@ export const slicePackIoApi = {
         start: Number(binding.start),
         end: Number(binding.end),
         starts: binding.starts,
+        entries: binding.entries,
         random: Boolean(binding.random),
         semitone: Number(binding.semitone) || 0,
         pitched: Boolean(binding.pitched) || Number(binding.semitone) !== 0,
@@ -53,6 +59,7 @@ export const slicePackIoApi = {
         start: Number(binding.start),
         end: Number(binding.end),
         starts: binding.starts,
+        entries: binding.entries,
         random: Boolean(binding.random),
         semitone: Number(binding.semitone) || 0,
         pitched: Boolean(binding.pitched) || Number(binding.semitone) !== 0,
@@ -154,6 +161,9 @@ export const slicePackIoApi = {
     this.midi = {};
     this.name = "";
     Sampler.selectedPitch = null;
+    Sampler.batchStarts = [];
+    Sampler.batchLetter = null;
+    Sampler.batchMidi = null;
     SampleRecordings.items.forEach((item) => {
       if (!item.map) {
         return;
@@ -162,6 +172,8 @@ export const slicePackIoApi = {
       item.map.pitchKeys = {};
       item.map.chunkMidi = {};
       item.map.pitchMidi = {};
+      item.map.chunkBatches = {};
+      item.map.midiBatches = {};
       item.map.sliceReverb = {};
       item.map.sliceFilter = {};
       window.daw?.sampleRecordings?.saveMeta({
@@ -171,5 +183,6 @@ export const slicePackIoApi = {
     });
     Sampler.pullFromSlicePack();
     Sampler.storeMap();
+    Sampler.syncBatchUi?.();
   },
 };

@@ -1,5 +1,7 @@
 import { SampleRecordings } from "../../sample-recordings/index.js";
 import { SlicePack } from "../../slice-pack/index.js";
+import { batchEntriesFromBinding } from "../batch-entries.js";
+import { playbackApi } from "../playback.js";
 
 export const keysLookupApi = {
   startForKey(letter) {
@@ -48,39 +50,53 @@ export const keysLookupApi = {
       return;
     }
     Object.entries(SlicePack.keys).forEach(([letter, binding]) => {
-      if (binding.takeId !== takeId) {
-        return;
-      }
       if (binding.pitched) {
+        if (binding.takeId !== takeId) {
+          return;
+        }
         this.pitchKeys[letter] = {
           start: binding.start,
           semitone: binding.semitone,
         };
-      } else if (binding.random && Array.isArray(binding.starts)) {
-        binding.starts.forEach((start) => {
-          this.chunkKeys[Number(start)] = letter;
-        });
-      } else {
-        this.chunkKeys[binding.start] = letter;
+        return;
       }
-    });
-    Object.entries(SlicePack.midi || {}).forEach(([note, binding]) => {
+      if (binding.random) {
+        batchEntriesFromBinding(binding).forEach((entry) => {
+          if (entry.takeId === String(takeId)) {
+            this.chunkKeys[entry.start] = letter;
+          }
+        });
+        return;
+      }
       if (binding.takeId !== takeId) {
         return;
       }
+      this.chunkKeys[binding.start] = letter;
+    });
+    Object.entries(SlicePack.midi || {}).forEach(([note, binding]) => {
       const n = Number(note);
       if (binding.pitched) {
+        if (binding.takeId !== takeId) {
+          return;
+        }
         this.pitchMidi[n] = {
           start: binding.start,
           semitone: binding.semitone,
         };
-      } else if (binding.random && Array.isArray(binding.starts)) {
-        binding.starts.forEach((start) => {
-          this.chunkMidi[Number(start)] = n;
-        });
-      } else {
-        this.chunkMidi[binding.start] = n;
+        return;
       }
+      if (binding.random) {
+        batchEntriesFromBinding(binding).forEach((entry) => {
+          if (entry.takeId === String(takeId)) {
+            this.chunkMidi[entry.start] = n;
+          }
+        });
+        return;
+      }
+      if (binding.takeId !== takeId) {
+        return;
+      }
+      this.chunkMidi[binding.start] = n;
     });
     this.syncSlices();
     this.syncPitchKeys();
@@ -90,21 +106,22 @@ export const keysLookupApi = {
   },
 
   recallLetter(binding) {
-    const takeId = String(binding.takeId || "");
-    if (takeId && takeId !== String(SampleRecordings.selectedId || "")) {
-      SampleRecordings.select(takeId);
-    }
-    if (!this.buffer) {
+    if (!binding) {
       return;
     }
-    const start = this.pickBatchStart(binding);
-    this.selectedChunk = start;
     this.selectedPitch = null;
-    this.syncSlices();
-    this.syncPitchKeys();
-    this.playSlice(start, binding.semitone || 0, Boolean(binding.pitched));
-    if (this.batchOpen) {
-      this.syncBatchUi?.();
+    // Play from the binding's buffer directly — do not loadIntoSampler
+    // (that stash/split/draw path is what made Q→A feel delayed).
+    const fallback = SampleRecordings.items.find(
+      (entry) => String(entry.id) === String(binding.takeId || "")
+    );
+    playbackApi.playBinding.call(this, fallback, binding);
+    const voice = this.playBinding;
+    if (
+      voice &&
+      String(voice.takeId) === String(SampleRecordings.selectedId || "")
+    ) {
+      this.selectedChunk = Number(voice.start);
     }
   },
 

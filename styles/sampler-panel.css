@@ -221,13 +221,15 @@
   gap: 4px;
 }
 
-.sampler-fx > .fx-block:not(.fx-knob-block) {
+.sampler-fx > .fx-block:not(.fx-knob-block),
+.sampler-fx-controls > .fx-block:not(.fx-knob-block) {
   align-self: stretch;
   width: 100%;
   align-items: stretch;
 }
 
-.sampler-fx > .fx-block:not(.fx-knob-block) .fx-label {
+.sampler-fx > .fx-block:not(.fx-knob-block) .fx-label,
+.sampler-fx-controls > .fx-block:not(.fx-knob-block) .fx-label {
   text-align: center;
 }
 
