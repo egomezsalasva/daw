@@ -1,3 +1,4 @@
+import { Tracks } from "../../../arrangement/tracks/core.js";
 import { SampleRecordings } from "../../sample-recordings/index.js";
 import { midiNoteName } from "../../../shared/midi-notes.js";
 import { SlicePack } from "../../slice-pack/index.js";
@@ -179,7 +180,10 @@ export const keysSyncApi = {
           ? `${letter.toUpperCase()} · ${item?.name || "clip"} · random batch`
           : `${letter.toUpperCase()} · ${item?.name || "clip"}`;
       button.addEventListener("mousedown", (event) => event.preventDefault());
-      button.addEventListener("click", () => this.recallLetter(binding));
+      button.addEventListener("click", () => {
+        Tracks.recordHitKeyAt = performance.now();
+        this.recallLetter(binding);
+      });
       root.append(button);
     });
   },
@@ -225,7 +229,10 @@ export const keysSyncApi = {
           ? `${midiNoteName(note)} · ${item?.name || "clip"} · random batch`
           : `${midiNoteName(note)} · ${item?.name || "clip"}`;
       button.addEventListener("mousedown", (event) => event.preventDefault());
-      button.addEventListener("click", () => this.recallLetter(binding));
+      button.addEventListener("click", () => {
+        Tracks.recordHitKeyAt = performance.now();
+        this.recallLetter(binding);
+      });
       root.append(button);
     });
   },

@@ -19,6 +19,25 @@ export const recordCaptureApi = {
     await this.startRecord();
   },
 
+  logKeyToMarker(beat, extra = {}) {
+    const ms =
+      this.recordHitKeyAt != null
+        ? performance.now() - this.recordHitKeyAt
+        : null;
+    const line = [
+      "[record] key → marker",
+      ms != null ? `${ms.toFixed(1)}ms` : "(no key timestamp)",
+      `beat=${Number(beat).toFixed(3)}`,
+      extra,
+    ];
+    if (window.daw?.log) {
+      window.daw.log(...line);
+    } else {
+      console.warn(...line);
+    }
+    this.recordHitKeyAt = null;
+  },
+
   /** First sampler/MIDI hit while armed (capture mode) — clip starts here. */
   markRecordHit() {
     if (
@@ -33,6 +52,10 @@ export const recordCaptureApi = {
     }
     this.recordFirstHitBeat = Math.max(0, Transport.position);
     this.recordFirstHitTime = Sampler.context().currentTime;
+    this.logKeyToMarker(this.recordFirstHitBeat, {
+      mode: "capture",
+      audioTime: this.recordFirstHitTime.toFixed(3),
+    });
   },
 
   tearDownCapture() {
@@ -301,6 +324,7 @@ export const recordCaptureApi = {
       return;
     }
     const startBeat = Math.max(0, Transport.position);
+    this.logKeyToMarker(startBeat, { mode: "key" });
     const clipOffset = Math.max(0, Math.min(offset, buffer.duration));
     const clipDuration = Number.isFinite(duration)
       ? Math.min(duration, buffer.duration - clipOffset)

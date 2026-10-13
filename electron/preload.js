@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("daw", {
+  log: (...args) => ipcRenderer.send("daw:log", args),
   sampleRecordings: {
     loadAll: () => ipcRenderer.invoke("library:loadAll"),
     save: (item) => ipcRenderer.invoke("library:save", item),

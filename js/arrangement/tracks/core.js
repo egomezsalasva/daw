@@ -27,6 +27,8 @@ export const Tracks = {
   keyRecordMode: false,
   recordStartBeat: 0,
   recordStartTime: 0,
+  /** performance.now() when the sampler key/MIDI that may punch the clip was pressed. */
+  recordHitKeyAt: null,
   recordFirstHitBeat: null,
   recordFirstHitTime: null,
   pcmChunks: [],

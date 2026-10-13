@@ -16,6 +16,10 @@ registerSongsIpc(ipcMain);
 registerStemsIpc(ipcMain);
 registerSampletteIpc(ipcMain);
 
+ipcMain.on("daw:log", (_event, args) => {
+  console.log(...(Array.isArray(args) ? args : [args]));
+});
+
 app.whenReady().then(() => {
   registerSampletteProtocol();
   installYoutubeEmbedReferer();

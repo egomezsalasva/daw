@@ -1,3 +1,4 @@
+import { Tracks } from "../../../arrangement/tracks/core.js";
 import { SampleRecordings } from "../../sample-recordings/index.js";
 import { SlicePack } from "../../slice-pack/index.js";
 import { packFilterFields } from "./util.js";
@@ -8,6 +9,7 @@ export const keysHandleApi = {
     if (repeat) {
       return;
     }
+    Tracks.recordHitKeyAt = performance.now();
     if (this.batchOpen && this.batchStarts.length >= 2) {
       const existing = SlicePack.get(letter);
       if (existing?.random && this.batchMatchesBinding?.(existing)) {
@@ -86,6 +88,7 @@ export const keysHandleApi = {
     if (!Number.isFinite(n)) {
       return;
     }
+    Tracks.recordHitKeyAt = performance.now();
     if (this.batchOpen && this.batchStarts.length >= 2) {
       const existing = SlicePack.getMidi(n);
       if (existing?.random && this.batchMatchesBinding?.(existing)) {
