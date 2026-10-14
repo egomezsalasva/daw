@@ -227,7 +227,8 @@ export const mapApi = {
     });
     this.pruneReverb(liveStarts);
     this.pruneFilter(liveStarts);
-    this.pruneTags?.(liveStarts);
+    // Keep sliceTags even if a start is temporarily off-grid (sensitivity /
+    // chop edits) so Search still lists them; remove only on explicit delete.
     Object.keys(this.pitchKeys).forEach((letter) => {
       if (!liveStarts.has(this.pitchKeys[letter].start)) {
         delete this.pitchKeys[letter];

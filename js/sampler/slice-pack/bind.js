@@ -1,3 +1,4 @@
+import { Sampler } from "../editor/core.js";
 import { SlicePack } from "./core.js";
 
 export function bindSlicePack() {
@@ -9,6 +10,9 @@ export function bindSlicePack() {
   });
   document.getElementById("packReset").addEventListener("click", () => {
     SlicePack.askReset();
+  });
+  document.getElementById("packSearch")?.addEventListener("click", () => {
+    Sampler.toggleTagSearch?.();
   });
   document.getElementById("packResetCancel").addEventListener("click", () => {
     SlicePack.closeReset();

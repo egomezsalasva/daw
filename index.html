@@ -526,6 +526,15 @@
               <button id="packLoad" type="button">Load</button>
               <button id="packReset" type="button">Reset</button>
             </div>
+            <button
+              id="packSearch"
+              type="button"
+              class="pack-search-btn"
+              aria-pressed="false"
+              title="Search slices by tag"
+            >
+              Search
+            </button>
             <div class="midi-row">
               <button
                 id="midiConnect"
@@ -980,6 +989,46 @@
                   Go Back, right-click slices on the waveform, then open Batch
                   again
                 </p>
+              </div>
+              <div class="batch-panel search-panel" id="tagSearchPanel" hidden>
+                <div class="batch-panel-head">
+                  <span class="batch-panel-title">Search</span>
+                  <div class="batch-panel-actions">
+                    <button id="tagSearchClose" type="button">Back</button>
+                  </div>
+                </div>
+                <div class="tag-search-body">
+                  <div class="tag-search-col tag-search-col-tags">
+                    <input
+                      id="tagSearchFilter"
+                      class="tag-search-filter"
+                      type="search"
+                      placeholder="Search tags"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                    <div class="tag-search-scroll">
+                      <div
+                        class="tag-search-tags"
+                        id="tagSearchTags"
+                        aria-label="Tags"
+                      ></div>
+                    </div>
+                  </div>
+                  <div class="tag-search-col tag-search-col-results">
+                    <span
+                      class="tag-search-results-label"
+                      id="tagSearchResultsLabel"
+                      >Results</span
+                    >
+                    <div class="tag-search-scroll">
+                      <p class="batch-empty" id="tagSearchEmpty" hidden>
+                        Select a tag
+                      </p>
+                      <div class="batch-grid" id="tagSearchGrid"></div>
+                    </div>
+                  </div>
+                </div>
               </div>
               <p class="sampler-hint" id="samplerHint">Drop an audio file</p>
             </div>

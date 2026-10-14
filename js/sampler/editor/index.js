@@ -8,6 +8,7 @@ import { loadApi } from "./load.js";
 import { mapApi } from "./map.js";
 import { playbackApi } from "./playback.js";
 import { reverbApi } from "./reverb.js";
+import { searchApi } from "./search.js";
 import { tagsApi } from "./tags.js";
 import { transientsApi } from "./transients.js";
 import { viewApi } from "./view.js";
@@ -25,7 +26,8 @@ Object.assign(
   batchApi,
   playbackApi,
   reverbApi,
-  tagsApi
+  tagsApi,
+  searchApi
 );
 
 export { Sampler } from "./core.js";

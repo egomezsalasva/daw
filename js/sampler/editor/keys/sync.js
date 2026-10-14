@@ -189,14 +189,16 @@ export const keysSyncApi = {
         )
       );
     });
-    document.querySelectorAll("#batchGrid .batch-tile").forEach((tile) => {
-      tile.classList.toggle(
-        "is-playing",
-        playing &&
-          String(tile.dataset.takeId) === String(voice.takeId) &&
-          Number(tile.dataset.start) === Number(voice.start)
-      );
-    });
+    document
+      .querySelectorAll("#batchGrid .batch-tile, #tagSearchGrid .batch-tile")
+      .forEach((tile) => {
+        tile.classList.toggle(
+          "is-playing",
+          playing &&
+            String(tile.dataset.takeId) === String(voice.takeId) &&
+            Number(tile.dataset.start) === Number(voice.start)
+        );
+      });
   },
 
   syncLetterKeys() {

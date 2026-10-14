@@ -426,3 +426,14 @@
   visibility: hidden;
   pointer-events: none;
 }
+
+.sampler-drop.is-search {
+  overflow: hidden;
+}
+
+.sampler-drop.is-search > canvas,
+.sampler-drop.is-search > .chunk-buttons,
+.sampler-drop.is-search > .sampler-hint,
+.sampler-drop.is-search > .batch-panel:not(.search-panel) {
+  display: none !important;
+}

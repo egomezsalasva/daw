@@ -410,6 +410,19 @@ export const fetchApi = {
       }
       this.downloadRatio = 1;
       this.setFetchProgress(null);
+      const statusMsg = String(error?.message || error || "");
+      // Protocol already refreshes the signed URL once; retry the whole fetch
+      // once more for transient Google 403s.
+      if (/fetch failed \(403\)/i.test(statusMsg) && skipRetry < 1) {
+        this.setStatus("Link expired — retrying…");
+        this.syncUi();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        if (token !== this.downloadToken) {
+          return;
+        }
+        await this.fetchAudio({ skipRetry: skipRetry + 1 });
+        return;
+      }
       if (this.isUnavailableVideoError(error) && skipRetry < 4) {
         this.setStatus("Video unavailable — trying another…");
         this.syncUi();

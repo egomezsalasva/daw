@@ -265,6 +265,9 @@ export const tagsApi = {
     this.setSliceTags(this.tagModalStart, this.tagModalDraft || []);
     this.closeTagModal();
     this.syncSlices?.();
+    if (this.searchOpen) {
+      this.syncTagSearchUi?.();
+    }
     this.draw?.();
   },
 

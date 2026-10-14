@@ -7,6 +7,8 @@ const http = require("http");
 const { YT_DLP_RELEASE } = require("./constants");
 
 const audioUrlCache = new Map();
+/** In-flight resolves so parallel daw-yt requests share one yt-dlp run. */
+const audioUrlPending = new Map();
 
 function commandExists(command) {
   return new Promise((resolve) => {
@@ -135,33 +137,85 @@ function runYtDlp(args) {
   });
 }
 
-async function resolveYoutubeAudioUrl(videoId) {
+/** googlevideo links die at `expire`; never keep them past that. */
+function cacheExpiryFromUrl(audioUrl) {
+  const fallback = Date.now() + 20 * 60 * 1000;
+  try {
+    const expireSec = Number(new URL(audioUrl).searchParams.get("expire"));
+    if (Number.isFinite(expireSec) && expireSec > 1_000_000_000) {
+      // Skew early so we refresh before Google starts returning 403.
+      return Math.min(fallback, expireSec * 1000 - 90 * 1000);
+    }
+  } catch {
+    // Ignore bad URLs.
+  }
+  return fallback;
+}
+
+function invalidateYoutubeAudioUrl(videoId) {
+  const id = String(videoId || "");
+  if (!id) {
+    return;
+  }
+  audioUrlCache.delete(id);
+}
+
+async function resolveYoutubeAudioUrl(videoId, { force = false } = {}) {
   if (!videoId) {
     throw new Error("Missing YouTube id");
   }
-  const cached = audioUrlCache.get(videoId);
-  if (cached && cached.expires > Date.now()) {
-    return cached.url;
+  const id = String(videoId);
+  if (force) {
+    invalidateYoutubeAudioUrl(id);
+  } else {
+    const cached = audioUrlCache.get(id);
+    if (cached && cached.expires > Date.now()) {
+      return cached.url;
+    }
   }
-  const pageUrl = `https://www.youtube.com/watch?v=${videoId}`;
-  const url = await runYtDlp([
-    "-f",
-    "bestaudio/best",
-    "-g",
-    "--no-playlist",
-    pageUrl,
-  ]);
-  const audioUrl = url.split("\n").filter(Boolean).pop();
-  if (!audioUrl) {
-    throw new Error("No audio URL from YouTube");
+
+  const pending = audioUrlPending.get(id);
+  if (pending && !force) {
+    return pending;
   }
-  audioUrlCache.set(videoId, {
-    url: audioUrl,
-    expires: Date.now() + 1000 * 60 * 60 * 4,
-  });
-  return audioUrl;
+
+  const task = (async () => {
+    const pageUrl = `https://www.youtube.com/watch?v=${id}`;
+    const url = await runYtDlp([
+      "-f",
+      "bestaudio/best",
+      "-g",
+      "--no-playlist",
+      "--no-cache-dir",
+      pageUrl,
+    ]);
+    const audioUrl = url.split("\n").filter(Boolean).pop();
+    if (!audioUrl) {
+      throw new Error("No audio URL from YouTube");
+    }
+    // Only the latest in-flight resolve may write cache (force refresh race).
+    if (audioUrlPending.get(id) === task) {
+      const expires = cacheExpiryFromUrl(audioUrl);
+      if (expires > Date.now()) {
+        audioUrlCache.set(id, { url: audioUrl, expires });
+      } else {
+        invalidateYoutubeAudioUrl(id);
+      }
+    }
+    return audioUrl;
+  })();
+
+  audioUrlPending.set(id, task);
+  try {
+    return await task;
+  } finally {
+    if (audioUrlPending.get(id) === task) {
+      audioUrlPending.delete(id);
+    }
+  }
 }
 
 module.exports = {
   resolveYoutubeAudioUrl,
+  invalidateYoutubeAudioUrl,
 };

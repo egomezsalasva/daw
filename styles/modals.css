@@ -235,8 +235,8 @@
   gap: 6px;
 }
 
-.pack-actions button {
-  flex: 1;
+.pack-actions button,
+.pack-search-btn {
   height: 24px;
   padding: 0 8px;
   border: 1px solid #3a3a3a;
@@ -248,8 +248,23 @@
   cursor: pointer;
 }
 
-.pack-actions button:hover {
+.pack-actions button {
+  flex: 1;
+}
+
+.pack-actions button:hover,
+.pack-search-btn:hover {
   background: #353535;
+}
+
+.pack-search-btn {
+  width: 100%;
+}
+
+.pack-search-btn.is-active {
+  background: #1e2a38;
+  border-color: #5a8ab8;
+  color: #c8dff0;
 }
 
 .midi-row {

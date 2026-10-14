@@ -74,6 +74,7 @@ export const loadApi = {
     this.batchStarts = [];
     this.batchLetter = null;
     this.batchMidi = null;
+    this.closeTagSearch?.();
     this.chunkKeys = {};
     this.chunkMidi = {};
     this.sliceReverb = {};
@@ -107,6 +108,7 @@ export const loadApi = {
     this.batchStarts = [];
     this.batchLetter = null;
     this.batchMidi = null;
+    this.closeTagSearch?.();
     this.chunkKeys = {};
     this.chunkMidi = {};
     this.sliceReverb = {};

@@ -154,6 +154,8 @@ export const transientsApi = {
     }
     delete this.chunkKeys[sample];
     delete this.chunkMidi[sample];
+    delete this.sliceTags?.[sample];
+    delete this.sliceTags?.[String(sample)];
     Object.keys(this.pitchKeys).forEach((letter) => {
       if (this.pitchKeys[letter].start === sample) {
         delete this.pitchKeys[letter];

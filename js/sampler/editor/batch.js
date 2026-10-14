@@ -664,6 +664,7 @@ export const batchApi = {
     }
     this.batchOpen = !this.batchOpen;
     if (this.batchOpen) {
+      this.closeTagSearch?.();
       this.selectedPitch = null;
       this.syncPitchKeys();
     }
