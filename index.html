@@ -1180,6 +1180,30 @@
         <button type="button" id="songDeleteOk">Remove</button>
       </div>
     </dialog>
+    <dialog id="sliceTagModal" class="confirm-modal slice-tag-modal">
+      <p>Tag slice</p>
+      <div id="sliceTagChips" class="slice-tag-chips" hidden></div>
+      <div class="slice-tag-field">
+        <input
+          id="sliceTagInput"
+          type="text"
+          maxlength="40"
+          placeholder="Add a tag"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <div
+          id="sliceTagSuggestions"
+          class="slice-tag-suggestions"
+          hidden
+        ></div>
+      </div>
+      <div class="confirm-actions">
+        <button type="button" id="sliceTagClear">Clear</button>
+        <button type="button" id="sliceTagCancel">Cancel</button>
+        <button type="button" id="sliceTagSave">Save</button>
+      </div>
+    </dialog>
     <dialog id="packSaveModal" class="confirm-modal">
       <p>Save slice pack</p>
       <input

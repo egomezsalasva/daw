@@ -7,6 +7,7 @@ import { SlicePack } from "../slice-pack/index.js";
 import { batchEntriesFromBinding } from "./batch-entries.js";
 import { readFilterMap } from "./filter-map.js";
 import { readReverbMap } from "./reverb-map.js";
+import { cloneTagMap, readTagMap } from "./tags.js";
 
 export const mapApi = {
   exportMap() {
@@ -43,6 +44,7 @@ export const mapApi = {
       midiBatches,
       sliceReverb: { ...this.sliceReverb },
       sliceFilter: { ...this.sliceFilter },
+      sliceTags: cloneTagMap(this.sliceTags),
       pitchKeys: Object.fromEntries(
         Object.entries(this.pitchKeys).map(([letter, binding]) => [
           letter,
@@ -96,6 +98,7 @@ export const mapApi = {
     });
     this.sliceReverb = readReverbMap(map.sliceReverb);
     this.sliceFilter = readFilterMap(map.sliceFilter);
+    this.sliceTags = readTagMap(map.sliceTags);
     this.pitchKeys = {};
     Object.entries(map.pitchKeys || {}).forEach(([letter, binding]) => {
       if (letter && binding) {
@@ -185,6 +188,7 @@ export const mapApi = {
       this.chunkMidi = {};
       this.sliceReverb = {};
       this.sliceFilter = {};
+      this.sliceTags = {};
       this.selectedPitch = null;
       this.pitchKeys = {};
       this.pitchMidi = {};
@@ -223,6 +227,7 @@ export const mapApi = {
     });
     this.pruneReverb(liveStarts);
     this.pruneFilter(liveStarts);
+    this.pruneTags?.(liveStarts);
     Object.keys(this.pitchKeys).forEach((letter) => {
       if (!liveStarts.has(this.pitchKeys[letter].start)) {
         delete this.pitchKeys[letter];

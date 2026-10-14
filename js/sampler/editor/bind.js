@@ -255,6 +255,7 @@ export function bindSampler() {
     }
     Sampler.syncChunkButtons();
   }).observe(samplerDrop);
+  Sampler.bindTagModal?.();
   Sampler.draw();
   Sampler.syncBpmUi();
 }

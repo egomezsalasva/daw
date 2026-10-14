@@ -152,6 +152,7 @@ export const bpmApi = {
         ratio,
         maxSample
       ),
+      sliceTags: this.scaleSampleKeyedMap(source.sliceTags, ratio, maxSample),
       pitchKeys,
       pitchMidi,
       chunkBatches,

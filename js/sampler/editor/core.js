@@ -25,10 +25,13 @@ export const Sampler = {
   sliceMenuStart: null,
   batchTileMenu: null,
   batchTileMenuEntry: null,
+  tagModalStart: null,
+  tagModalDraft: null,
   chunkKeys: {},
   chunkMidi: {},
   sliceReverb: {},
   sliceFilter: {},
+  sliceTags: {},
   volumeDb: 0,
   /** Working tempo for the loaded sample (source meta stays original). */
   sampleRecordingBpm: null,

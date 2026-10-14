@@ -29,14 +29,25 @@ export const batchApi = {
     add.dataset.action = "batch";
     add.textContent = "Add to batch";
     menu.append(add);
+    const tag = document.createElement("button");
+    tag.type = "button";
+    tag.setAttribute("role", "menuitem");
+    tag.dataset.action = "tag";
+    tag.textContent = "Add tags";
+    menu.append(tag);
     menu.addEventListener("click", (event) => {
       const button = event.target.closest("[data-action]");
       if (!button || this.sliceMenuStart == null) {
         return;
       }
       event.preventDefault();
+      const start = this.sliceMenuStart;
       if (button.dataset.action === "batch") {
-        this.toggleBatchStart(this.sliceMenuStart);
+        this.toggleBatchStart(start);
+      } else if (button.dataset.action === "tag") {
+        this.hideSliceMenu();
+        this.openTagModal?.(start);
+        return;
       }
       this.hideSliceMenu();
     });
@@ -257,10 +268,16 @@ export const batchApi = {
     if (button) {
       button.textContent = inBatch ? "Remove from batch" : "Add to batch";
     }
+    const tagButton = menu.querySelector('[data-action="tag"]');
+    if (tagButton) {
+      const existing = this.tagsFor?.(this.sliceMenuStart) || [];
+      tagButton.textContent =
+        existing.length > 0 ? `Tags (${existing.length})` : "Add tags";
+    }
     menu.hidden = false;
     const pad = 4;
     const width = menu.offsetWidth || 150;
-    const height = menu.offsetHeight || 36;
+    const height = menu.offsetHeight || 64;
     const left = Math.min(
       window.innerWidth - width - pad,
       Math.max(pad, event.clientX)

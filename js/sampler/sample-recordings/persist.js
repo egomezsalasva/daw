@@ -45,6 +45,7 @@ export const persistApi = {
         chunkKeys: {},
         sliceReverb: {},
         sliceFilter: {},
+        sliceTags: {},
         pitchKeys: {},
       },
     };

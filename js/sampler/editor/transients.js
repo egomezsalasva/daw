@@ -120,6 +120,7 @@ export const transientsApi = {
     this.selectedTransient = current;
     this.moveReverb(from, current);
     this.moveFilter(from, current);
+    this.moveTag?.(from, current);
     this.splitOnTransients();
     if (SampleRecordings.selectedId) {
       SlicePack.relocate(SampleRecordings.selectedId, from, current);
@@ -210,6 +211,10 @@ export const transientsApi = {
           status.textContent = `${label} · ${key.toUpperCase()}`;
         } else {
           status.textContent = `${label} · press a letter`;
+        }
+        const tags = this.tagsFor?.(this.selectedChunk) || [];
+        if (this.selectedChunk !== null && tags.length > 0) {
+          status.textContent += ` · ${tags.join(", ")}`;
         }
         const reverb = this.reverbForSelected();
         if (this.selectedChunk !== null && reverb > 0) {
