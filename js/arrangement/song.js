@@ -1,11 +1,14 @@
 import { encodeWav } from "../shared/audio.js";
+import { BPM, BEATS_PER_BAR } from "../shared/constants.js";
 import { Sampler } from "../sampler/editor/core.js";
+import { SlicePack } from "../sampler/slice-pack/index.js";
 import { Tracks } from "./tracks/core.js";
 import { Transport } from "./transport.js";
 
 export const Song = {
   name: "",
   pendingRemoveName: null,
+  pendingNewAfterSave: false,
 
   snapshot() {
     const clips = {};
@@ -57,6 +60,86 @@ export const Song = {
     };
   },
 
+  askNew() {
+    document.getElementById("songNewModal")?.showModal();
+  },
+
+  closeNew() {
+    const modal = document.getElementById("songNewModal");
+    if (modal?.open) {
+      modal.close();
+    }
+  },
+
+  /** Yes = save first, No = discard and start blank. */
+  async respondNewSave(shouldSave) {
+    this.closeNew();
+    if (shouldSave) {
+      if (this.name && window.daw?.song) {
+        const payload = this.snapshot();
+        payload.name = this.name;
+        const saved = await window.daw.song.save(payload);
+        if (!saved) {
+          return;
+        }
+        await this.createNew();
+        return;
+      }
+      this.pendingNewAfterSave = true;
+      this.openSave();
+      return;
+    }
+    await this.createNew();
+  },
+
+  /** Blank arrangement + clear sampler key assignments. */
+  async createNew() {
+    this.pendingNewAfterSave = false;
+    this.closeNew();
+    this.name = "";
+    await window.daw?.song?.clearLast?.();
+
+    Transport.stop();
+    await Tracks.loadSong({
+      tracks: {
+        ids: ["1", "2"],
+        nextId: 3,
+        nextClip: 1,
+        activeId: "1",
+        listWidth: Tracks.listWidth || 180,
+        heights: { 1: 80, 2: 80 },
+        muted: {},
+        volumeDb: { 1: 0, 2: 0 },
+        inputMode: { 1: "sampler", 2: "sampler" },
+        fxChains: { 1: [], 2: [] },
+        clips: { 1: [], 2: [] },
+      },
+    });
+
+    Transport.setBpm(BPM);
+    Transport.loop = false;
+    Transport.loopStart = 0;
+    Transport.loopEnd = BEATS_PER_BAR * 4;
+    Transport.metronome = false;
+    Transport.position = 0;
+    const loopButton = document.getElementById("loopToggle");
+    if (loopButton) {
+      loopButton.classList.toggle("is-active", false);
+      loopButton.setAttribute("aria-pressed", "false");
+    }
+    const metronomeButton = document.getElementById("metronome");
+    if (metronomeButton) {
+      metronomeButton.classList.toggle("is-active", false);
+      metronomeButton.setAttribute("aria-pressed", "false");
+    }
+    Transport.layoutLoop();
+    Transport.syncUi();
+
+    Sampler.closeTagSearch?.();
+    Sampler.closeBatchPanel?.();
+    SlicePack.reset();
+  },
+
   openSave() {
     const modal = document.getElementById("songSaveModal");
     const input = document.getElementById("songNameInput");
@@ -74,6 +157,7 @@ export const Song = {
   },
 
   closeSave() {
+    this.pendingNewAfterSave = false;
     document.getElementById("songSaveModal")?.close();
   },
 
@@ -90,6 +174,10 @@ export const Song = {
     if (saved) {
       this.name = name;
       modal?.close();
+      if (this.pendingNewAfterSave) {
+        this.pendingNewAfterSave = false;
+        await this.createNew();
+      }
     }
   },
 
@@ -251,6 +339,18 @@ export const Song = {
 };
 
 export function bindSong() {
+  document.getElementById("songNew")?.addEventListener("click", () => {
+    Song.askNew();
+  });
+  document.getElementById("songNewYes")?.addEventListener("click", () => {
+    Song.respondNewSave(true);
+  });
+  document.getElementById("songNewNo")?.addEventListener("click", () => {
+    Song.respondNewSave(false);
+  });
+  document.getElementById("songNewCancel")?.addEventListener("click", () => {
+    Song.closeNew();
+  });
   document.getElementById("songSave")?.addEventListener("click", () => {
     Song.openSave();
   });
@@ -262,6 +362,9 @@ export function bindSong() {
   });
   document.getElementById("songSaveCancel")?.addEventListener("click", () => {
     Song.closeSave();
+  });
+  document.getElementById("songSaveModal")?.addEventListener("cancel", () => {
+    Song.pendingNewAfterSave = false;
   });
   document.getElementById("songLoadClose")?.addEventListener("click", () => {
     document.getElementById("songLoadModal")?.close();

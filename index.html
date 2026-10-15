@@ -135,6 +135,7 @@
         </label>
       </div>
       <div class="song-actions">
+        <button id="songNew" type="button" title="New song">New</button>
         <button id="songSave" type="button" title="Save song">Save</button>
         <button id="songLoad" type="button" title="Load song">Load</button>
         <button
@@ -1215,6 +1216,14 @@
         </div>
       </div>
     </section>
+    <dialog id="songNewModal" class="confirm-modal">
+      <p>Save the current song before starting a new one?</p>
+      <div class="confirm-actions">
+        <button type="button" id="songNewCancel">Cancel</button>
+        <button type="button" id="songNewNo">No</button>
+        <button type="button" id="songNewYes">Yes</button>
+      </div>
+    </dialog>
     <dialog id="songSaveModal" class="confirm-modal">
       <p>Save song</p>
       <input

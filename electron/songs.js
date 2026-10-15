@@ -45,6 +45,10 @@ function readLastSong() {
 
 function registerSongsIpc(ipcMain) {
   ipcMain.handle("song:getLast", async () => readLastSong());
+  ipcMain.handle("song:clearLast", async () => {
+    writeLastSong(null);
+    return true;
+  });
   ipcMain.handle("song:list", async () => {
     try {
       return fs

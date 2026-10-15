@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("daw", {
     load: (name) => ipcRenderer.invoke("song:load", name),
     remove: (name) => ipcRenderer.invoke("song:remove", name),
     getLast: () => ipcRenderer.invoke("song:getLast"),
+    clearLast: () => ipcRenderer.invoke("song:clearLast"),
   },
   stems: {
     split: (payload) => ipcRenderer.invoke("stems:split", payload),

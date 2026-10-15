@@ -54,6 +54,16 @@
   background: #4a201c;
 }
 
+.confirm-actions #songNewYes {
+  background: #1e2a38;
+  border-color: #5a8ab8;
+  color: #c8dff0;
+}
+
+.confirm-actions #songNewYes:hover {
+  background: #243448;
+}
+
 .confirm-modal input {
   box-sizing: border-box;
   width: 100%;
