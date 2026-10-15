@@ -172,6 +172,20 @@ export const Song = {
     await this.openLoader();
   },
 
+  setLoading(visible, message = "Loading song…") {
+    const overlay = document.getElementById("songLoading");
+    const label = document.getElementById("songLoadingMessage");
+    if (!overlay) {
+      return;
+    }
+    if (label) {
+      label.textContent = message;
+    }
+    overlay.hidden = !visible;
+    overlay.setAttribute("aria-busy", visible ? "true" : "false");
+    document.body.classList.toggle("is-song-loading", Boolean(visible));
+  },
+
   /** Reload the song that was open last time the app closed. */
   async restoreLast() {
     if (!window.daw?.song?.getLast || !window.daw?.song?.load) {
@@ -181,12 +195,17 @@ export const Song = {
     if (!name) {
       return null;
     }
-    const data = await window.daw.song.load(name);
-    if (!data) {
-      return null;
+    this.setLoading(true, `Loading ${name}…`);
+    try {
+      const data = await window.daw.song.load(name);
+      if (!data) {
+        return null;
+      }
+      await this.apply(data);
+      return name;
+    } finally {
+      this.setLoading(false);
     }
-    await this.apply(data);
-    return name;
   },
 
   async apply(data) {

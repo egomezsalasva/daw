@@ -11,6 +11,19 @@
     <link rel="stylesheet" href="styles/index.css" />
   </head>
   <body>
+    <div
+      id="songLoading"
+      class="song-loading"
+      hidden
+      role="status"
+      aria-live="polite"
+      aria-busy="false"
+    >
+      <div class="song-loading-card">
+        <span class="song-loading-spinner" aria-hidden="true"></span>
+        <p id="songLoadingMessage">Loading song…</p>
+      </div>
+    </div>
     <header class="transport">
       <div class="transport-buttons">
         <button id="play" type="button" aria-label="Play">
