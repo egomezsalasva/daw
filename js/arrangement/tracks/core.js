@@ -18,7 +18,7 @@ export const Tracks = {
   clips: { 1: [], 2: [] },
   recording: false,
   /** Snap clip/playhead moves to the arrangement grid. */
-  snapEnabled: true,
+  snapEnabled: false,
   /** Grid step in beats (default 1/2 beat). */
   snapGrid: 0.5,
   /** Waiting for metronome count-in before capture/key drops. */
