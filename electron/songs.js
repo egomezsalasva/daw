@@ -157,7 +157,7 @@ function registerSongsIpc(ipcMain) {
         });
       });
       writeLastSong(name);
-      return { ...data, clipWavs };
+      return { ...data, name: data.name || name, clipWavs };
     } catch {
       return null;
     }

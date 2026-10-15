@@ -63,10 +63,14 @@ export const Song = {
     if (!modal || !input) {
       return;
     }
-    input.value = this.name || "";
+    // Set the name after showModal — Chromium restores default "" on open.
+    const existing = String(this.name || "").trim();
     modal.showModal();
+    input.value = existing;
     input.focus();
-    input.select();
+    if (existing) {
+      input.select();
+    }
   },
 
   closeSave() {
@@ -125,7 +129,7 @@ export const Song = {
       row.addEventListener("click", async () => {
         const data = await window.daw.song.load(name);
         if (data) {
-          await this.apply(data);
+          await this.apply(data, name);
         }
         modal.close();
       });
@@ -201,18 +205,18 @@ export const Song = {
       if (!data) {
         return null;
       }
-      await this.apply(data);
+      await this.apply(data, name);
       return name;
     } finally {
       this.setLoading(false);
     }
   },
 
-  async apply(data) {
+  async apply(data, fallbackName = "") {
     if (!data?.tracks) {
       return;
     }
-    this.name = String(data.name || "");
+    this.name = String(data.name || fallbackName || "").trim();
     await Tracks.loadSong(data);
     const transport = data.transport || {};
     Transport.stop();
