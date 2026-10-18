@@ -15,6 +15,8 @@ export const Tracks = {
   trackGains: {},
   /** Active FX graphs during playback (for dispose). */
   trackFxGraphs: {},
+  /** FX rack panel opened via track FX button (sampler or audio). */
+  fxPanelOpen: false,
   clips: { 1: [], 2: [] },
   recording: false,
   /** Snap clip/playhead moves to the arrangement grid. */

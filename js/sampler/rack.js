@@ -74,14 +74,8 @@ export const Rack = {
     if (audioFocus) {
       SampleRecordings.syncMetaPanel();
     }
-    if (!Tracks.isAudioTrack?.(Tracks.activeId)) {
-      document
-        .querySelector(".sampler-rack")
-        ?.classList.remove("is-track-input");
-      document.getElementById("trackInputPanel")?.setAttribute("hidden", "");
-    } else {
-      Tracks.syncInputPanelMode?.();
-    }
+    // FX panel only opens via the track FX button — never with rack tabs.
+    Tracks.closeTrackFx?.();
   },
 
   maxHeight() {

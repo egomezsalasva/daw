@@ -61,6 +61,12 @@ export const lanesDomApi = {
       this.toggleMute(trackId);
     });
     header
+      .querySelector(".track-fx-btn")
+      ?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.openTrackFx?.(trackId);
+      });
+    header
       .querySelector(".track-remove")
       ?.addEventListener("click", (event) => {
         event.stopPropagation();
@@ -79,7 +85,7 @@ export const lanesDomApi = {
       el.addEventListener("click", (event) => {
         if (
           event.target.closest(
-            ".fold-button, .track-mute, .track-remove, .track-resize, .track-volume, .track-title, .track-mode, .track-title-block"
+            ".fold-button, .track-mute, .track-fx-btn, .track-remove, .track-resize, .track-volume, .track-title, .track-mode, .track-title-block"
           )
         ) {
           return;
@@ -109,7 +115,7 @@ export const lanesDomApi = {
   headerMarkup(id, label, mode = "sampler") {
     const safe = escapeHtml(label);
     const modeValue = mode === "audio" ? "audio" : "sampler";
-    return `<button type="button" class="fold-button" data-track="${id}" aria-expanded="true" aria-label="Fold ${safe}"><span class="chevron" aria-hidden="true"></span></button><div class="track-title-block"><span class="track-title" title="Drag to reorder">${safe}</span><select class="track-mode" aria-label="${safe} input mode" title="Sampler or Audio input"><option value="sampler"${modeValue === "sampler" ? " selected" : ""}>Sampler</option><option value="audio"${modeValue === "audio" ? " selected" : ""}>Audio</option></select></div><button type="button" class="knob track-volume" role="slider" aria-label="Volume ${safe}" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0" aria-valuetext="0 dB" title="Volume 0 dB"><span class="knob-face" aria-hidden="true"><span class="knob-tick"></span></span><span class="track-volume-tip" aria-hidden="true">0 dB</span></button><button type="button" class="track-mute" aria-label="Mute ${safe}" aria-pressed="false" title="Mute">M</button><button type="button" class="track-remove" aria-label="Remove ${safe}" title="Remove">×</button><span class="track-resize" data-track="${id}"></span>`;
+    return `<button type="button" class="fold-button" data-track="${id}" aria-expanded="true" aria-label="Fold ${safe}"><span class="chevron" aria-hidden="true"></span></button><div class="track-title-block"><span class="track-title" title="Drag to reorder">${safe}</span><select class="track-mode" aria-label="${safe} input mode" title="Sampler or Audio input"><option value="sampler"${modeValue === "sampler" ? " selected" : ""}>Sampler</option><option value="audio"${modeValue === "audio" ? " selected" : ""}>Audio</option></select></div><button type="button" class="knob track-volume" role="slider" aria-label="Volume ${safe}" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0" aria-valuetext="0 dB" title="Volume 0 dB"><span class="knob-face" aria-hidden="true"><span class="knob-tick"></span></span><span class="track-volume-tip" aria-hidden="true">0 dB</span></button><button type="button" class="track-fx-btn" aria-label="FX ${safe}" aria-pressed="false" title="Track FX">FX</button><button type="button" class="track-mute" aria-label="Mute ${safe}" aria-pressed="false" title="Mute">M</button><button type="button" class="track-remove" aria-label="Remove ${safe}" title="Remove">×</button><span class="track-resize" data-track="${id}"></span>`;
   },
   add(title) {
     if (this.ids.length >= 16) {

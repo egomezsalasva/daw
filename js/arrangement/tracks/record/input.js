@@ -26,21 +26,71 @@ export const recordInputApi = {
     }
   },
 
-  /** Show independent audio/FX panel; leave Sources/Sampler alone. */
+  /** Open track FX rack for any track; click again to return to Sources/Sampler. */
+  openTrackFx(trackId) {
+    const id = String(trackId || this.activeId || "");
+    if (!id || !this.ids.includes(id)) {
+      return;
+    }
+    const panelOpen = document
+      .querySelector(".sampler-rack")
+      ?.classList.contains("is-track-input");
+    if (panelOpen && String(this.activeId) === id) {
+      this.closeTrackFx();
+      return;
+    }
+    this.fxPanelOpen = true;
+    this.setActive(id);
+  },
+
+  closeTrackFx() {
+    this.fxPanelOpen = false;
+    // Leaving FX always restores the normal rack (even on audio tracks).
+    document.querySelector(".sampler-rack")?.classList.remove("is-track-input");
+    document.getElementById("trackInputPanel")?.setAttribute("hidden", "");
+    this.syncFxButtonUi?.();
+  },
+
+  /** Show FX panel when opened via the FX button. */
   syncInputPanelMode() {
     const audio = this.isAudioTrack(this.activeId);
+    const show = Boolean(this.fxPanelOpen);
     document
       .querySelector(".sampler-rack")
-      ?.classList.toggle("is-track-input", audio);
+      ?.classList.toggle("is-track-input", show);
     document
       .getElementById("trackInputPanel")
-      ?.toggleAttribute("hidden", !audio);
+      ?.toggleAttribute("hidden", !show);
     const name = document.getElementById("trackInputName");
     if (name) {
       const index = this.ids.indexOf(String(this.activeId));
       name.textContent = index >= 0 ? `Track ${index + 1}` : "Input";
     }
+    const kind = document.querySelector(".track-input-kind");
+    if (kind) {
+      kind.textContent = audio ? "Audio" : "Sampler";
+    }
+    const hint = document.querySelector(".track-input-hint");
+    if (hint) {
+      hint.textContent = audio ? "Mic / line · FX chain" : "Track FX";
+    }
     this.syncFxChainUi?.();
+    this.syncFxButtonUi?.();
+  },
+
+  syncFxButtonUi() {
+    const panelOpen = document
+      .querySelector(".sampler-rack")
+      ?.classList.contains("is-track-input");
+    this.ids.forEach((id) => {
+      const button = this.els(id).header?.querySelector(".track-fx-btn");
+      if (!button) {
+        return;
+      }
+      const on = Boolean(panelOpen) && String(this.activeId) === String(id);
+      button.classList.toggle("is-on", on);
+      button.setAttribute("aria-pressed", on ? "true" : "false");
+    });
   },
 
   volumeGain(trackId) {
