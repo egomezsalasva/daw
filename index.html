@@ -1270,21 +1270,25 @@
     </dialog>
     <dialog id="sliceTagModal" class="confirm-modal slice-tag-modal">
       <p>Tag slice</p>
-      <div id="sliceTagChips" class="slice-tag-chips" hidden></div>
-      <div class="slice-tag-field">
-        <input
-          id="sliceTagInput"
-          type="text"
-          maxlength="40"
-          placeholder="Add a tag"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <div
-          id="sliceTagSuggestions"
-          class="slice-tag-suggestions"
-          hidden
-        ></div>
+      <div class="slice-tag-section">
+        <span class="slice-tag-section-label">Category</span>
+        <div id="sliceTagCategoryPath" class="slice-tag-crumbs"></div>
+        <div id="sliceTagCategoryOptions" class="slice-tag-options"></div>
+      </div>
+      <div class="slice-tag-section">
+        <span class="slice-tag-section-label">Descriptors</span>
+        <div id="sliceTagDescriptors" class="slice-tag-descriptors"></div>
+        <div class="slice-tag-field slice-tag-descriptor-add">
+          <input
+            id="sliceTagDescriptorInput"
+            type="text"
+            maxlength="40"
+            placeholder="New descriptor"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" id="sliceTagDescriptorAdd">Add</button>
+        </div>
       </div>
       <div class="confirm-actions">
         <button type="button" id="sliceTagClear">Clear</button>

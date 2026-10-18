@@ -1,6 +1,7 @@
 import { encodeWav } from "../../shared/audio.js";
 import { SlicePack } from "../slice-pack/index.js";
 import { Sampler } from "../editor/core.js";
+import { readTagMap } from "../editor/tags.js";
 import { ROOT, normalizeSampleRecordingMeta } from "./util.js";
 
 export const persistApi = {
@@ -212,6 +213,13 @@ export const persistApi = {
         // Skip a sample recording that no longer decodes.
       }
     }
+    // Drop legacy freeform slice tags; keep only { category, descriptors }.
+    this.items.forEach((item) => {
+      if (!item.map || typeof item.map !== "object") {
+        return;
+      }
+      item.map.sliceTags = readTagMap(item.map.sliceTags);
+    });
     this.sanitizeTree();
     this.render();
     this.items.forEach((item) => {

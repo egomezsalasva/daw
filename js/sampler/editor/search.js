@@ -1,15 +1,22 @@
 import { SampleRecordings } from "../sample-recordings/index.js";
 import { playbackApi } from "./playback.js";
-import { normalizeTag, normalizeTagList, readTagMap } from "./tags.js";
+import {
+  formatSliceTag,
+  labelsForEntry,
+  normalizeTag,
+  normalizeSliceTag,
+  readTagMap,
+} from "./tags.js";
+import { categoryPathKey, formatCategoryPath } from "./tag-taxonomy.js";
 import { samplerDrop } from "./dom.js";
 
 export const searchApi = {
   toggleTagSearch() {
     if (this.searchOpen) {
       this.closeTagSearch();
-      return;
+    } else {
+      this.openTagSearch();
     }
-    this.openTagSearch();
   },
 
   openTagSearch() {
@@ -35,42 +42,41 @@ export const searchApi = {
     }
     const fromDisk = readTagMap(item.map?.sliceTags);
     if (String(item.id) === String(SampleRecordings.selectedId)) {
-      // Live overrides per-start; disk fills gaps if editor was cleared by chop edits.
       return { ...fromDisk, ...readTagMap(this.sliceTags) };
     }
     return fromDisk;
   },
 
-  /** All tagged chops across library, optionally filtered by tag label. */
-  collectTaggedChops(tag = null) {
-    const want = tag ? normalizeTag(tag).toLowerCase() : null;
+  /** All tagged chops across library, optionally filtered by search key. */
+  collectTaggedChops(filterKey = null) {
+    const want = filterKey ? String(filterKey).toLowerCase() : null;
     const out = [];
     const seen = new Set();
 
     SampleRecordings.items.forEach((item) => {
       const takeId = String(item.id);
       const sliceTags = this.sliceTagsForItem(item);
-      Object.entries(sliceTags).forEach(([startKey, tags]) => {
+      Object.entries(sliceTags).forEach(([startKey, entry]) => {
         const start = Number(startKey);
-        const list = normalizeTagList(tags);
-        if (!Number.isFinite(start) || list.length === 0) {
+        const tag = normalizeSliceTag(entry);
+        if (!Number.isFinite(start) || !tag) {
           return;
         }
-        list.forEach((label) => {
-          if (want && label.toLowerCase() !== want) {
-            return;
-          }
-          const key = `${takeId}:${start}:${label.toLowerCase()}`;
-          if (seen.has(key)) {
-            return;
-          }
-          seen.add(key);
-          out.push({
-            takeId,
-            start,
-            tag: label,
-            name: item.name || takeId,
-          });
+        if (want && !this.entryMatchesSearchKey(tag, want)) {
+          return;
+        }
+        const key = `${takeId}:${start}`;
+        if (seen.has(key)) {
+          return;
+        }
+        seen.add(key);
+        out.push({
+          takeId,
+          start,
+          tag: formatSliceTag(tag),
+          category: tag.category,
+          descriptors: tag.descriptors,
+          name: item.name || takeId,
         });
       });
     });
@@ -85,9 +91,7 @@ export const searchApi = {
       const nameCmp = String(left.name).localeCompare(
         String(right.name),
         undefined,
-        {
-          sensitivity: "base",
-        }
+        { sensitivity: "base" }
       );
       if (nameCmp !== 0) {
         return nameCmp;
@@ -96,46 +100,67 @@ export const searchApi = {
     });
   },
 
+  entryMatchesSearchKey(entry, wantLower) {
+    const tag = normalizeSliceTag(entry);
+    if (!tag) {
+      return false;
+    }
+    if (wantLower.startsWith("cat:")) {
+      return categoryPathKey(tag.category) === wantLower.slice(4);
+    }
+    if (wantLower.startsWith("desc:")) {
+      const desc = wantLower.slice(5);
+      return tag.descriptors.some((d) => d.toLowerCase() === desc);
+    }
+    // Legacy plain label match
+    return labelsForEntry(tag).some(
+      (label) => label.toLowerCase() === wantLower
+    );
+  },
+
   listSearchTags() {
     const counts = new Map();
-    this.collectTaggedChops().forEach((entry) => {
-      const key = entry.tag.toLowerCase();
+    const bump = (key, label, kind) => {
       const prev = counts.get(key);
       if (prev) {
         prev.count += 1;
       } else {
-        counts.set(key, { tag: entry.tag, count: 1 });
+        counts.set(key, { key, tag: label, kind, count: 1 });
       }
+    };
+
+    this.collectTaggedChops().forEach((entry) => {
+      if (entry.category?.length) {
+        const pathKey = categoryPathKey(entry.category);
+        bump(`cat:${pathKey}`, formatCategoryPath(entry.category), "category");
+      }
+      (entry.descriptors || []).forEach((desc) => {
+        bump(`desc:${desc.toLowerCase()}`, desc, "descriptor");
+      });
     });
+
     const filter = normalizeTag(this.searchFilter).toLowerCase();
     return [...counts.values()]
       .filter((row) => !filter || row.tag.toLowerCase().includes(filter))
-      .sort((left, right) =>
-        left.tag.localeCompare(right.tag, undefined, { sensitivity: "base" })
-      );
+      .sort((left, right) => {
+        if (left.kind !== right.kind) {
+          return left.kind === "category" ? -1 : 1;
+        }
+        return left.tag.localeCompare(right.tag, undefined, {
+          sensitivity: "base",
+        });
+      });
   },
 
-  chopsForSearchTag(tag = this.searchTag) {
-    if (!tag) {
+  chopsForSearchTag(tagKey = this.searchTag) {
+    if (!tagKey) {
       return [];
     }
-    const want = normalizeTag(tag).toLowerCase();
-    const seen = new Set();
-    return this.collectTaggedChops(tag).filter((entry) => {
-      if (entry.tag.toLowerCase() !== want) {
-        return false;
-      }
-      const key = `${entry.takeId}:${entry.start}`;
-      if (seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
+    return this.collectTaggedChops(tagKey);
   },
 
-  selectSearchTag(tag) {
-    this.searchTag = normalizeTag(tag) || null;
+  selectSearchTag(tagKey) {
+    this.searchTag = tagKey || null;
     this.syncTagSearchUi();
   },
 
@@ -214,12 +239,13 @@ export const searchApi = {
     if (
       this.searchTag &&
       !tags.some(
-        (row) => row.tag.toLowerCase() === String(this.searchTag).toLowerCase()
+        (row) =>
+          String(row.key).toLowerCase() === String(this.searchTag).toLowerCase()
       )
     ) {
-      this.searchTag = tags[0]?.tag || null;
+      this.searchTag = tags[0]?.key || null;
     } else if (!this.searchTag && tags.length > 0) {
-      this.searchTag = tags[0].tag;
+      this.searchTag = tags[0].key;
     }
 
     if (tagsEl) {
@@ -232,7 +258,16 @@ export const searchApi = {
           : "No tags yet — right-click a slice to add some";
         tagsEl.append(none);
       } else {
+        let lastKind = null;
         tags.forEach((row) => {
+          if (row.kind !== lastKind) {
+            lastKind = row.kind;
+            const heading = document.createElement("p");
+            heading.className = "tag-search-group";
+            heading.textContent =
+              row.kind === "category" ? "Categories" : "Descriptors";
+            tagsEl.append(heading);
+          }
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "tag-search-tag";
@@ -240,7 +275,8 @@ export const searchApi = {
             "is-active",
             Boolean(
               this.searchTag &&
-              row.tag.toLowerCase() === this.searchTag.toLowerCase()
+              String(row.key).toLowerCase() ===
+                String(this.searchTag).toLowerCase()
             )
           );
           const name = document.createElement("span");
@@ -250,23 +286,29 @@ export const searchApi = {
           count.className = "tag-search-tag-count";
           count.textContent = String(row.count);
           btn.append(name, count);
-          btn.addEventListener("click", () => this.selectSearchTag(row.tag));
+          btn.addEventListener("click", () => this.selectSearchTag(row.key));
           tagsEl.append(btn);
         });
       }
     }
 
     const chops = this.chopsForSearchTag(this.searchTag);
+    const activeLabel =
+      tags.find(
+        (row) =>
+          this.searchTag &&
+          String(row.key).toLowerCase() === String(this.searchTag).toLowerCase()
+      )?.tag || null;
     const resultsLabel = document.getElementById("tagSearchResultsLabel");
     if (resultsLabel) {
-      resultsLabel.textContent = this.searchTag
-        ? `Results · ${this.searchTag} (${chops.length})`
+      resultsLabel.textContent = activeLabel
+        ? `Results · ${activeLabel} (${chops.length})`
         : "Results";
     }
     if (empty) {
       empty.hidden = chops.length > 0 || tags.length === 0;
-      empty.textContent = this.searchTag
-        ? `No chops for “${this.searchTag}”`
+      empty.textContent = activeLabel
+        ? `No chops for “${activeLabel}”`
         : "Select a tag";
     }
     if (grid) {

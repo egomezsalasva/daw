@@ -1,4 +1,8 @@
-import { SampleRecordings } from "../sample-recordings/index.js";
+import {
+  SLICE_DESCRIPTOR_PRESETS,
+  findCategoryChildren,
+  formatCategoryPath,
+} from "./tag-taxonomy.js";
 
 function normalizeTag(value) {
   return String(value || "")
@@ -7,7 +11,6 @@ function normalizeTag(value) {
     .slice(0, 40);
 }
 
-/** Normalize one slice's tags; accepts legacy single string. */
 function normalizeTagList(value) {
   const raw = Array.isArray(value)
     ? value
@@ -31,16 +34,29 @@ function normalizeTagList(value) {
   return out;
 }
 
+/** Empty / invalid / legacy freeform lists → null (clears old tags). */
+function normalizeSliceTag(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const category = normalizeTagList(value.category);
+  const descriptors = normalizeTagList(value.descriptors);
+  if (category.length === 0 && descriptors.length === 0) {
+    return null;
+  }
+  return { category, descriptors };
+}
+
 function readTagMap(raw) {
   const out = {};
   if (!raw || typeof raw !== "object") {
     return out;
   }
-  Object.entries(raw).forEach(([start, tags]) => {
+  Object.entries(raw).forEach(([start, entry]) => {
     const sample = Number(start);
-    const list = normalizeTagList(tags);
-    if (Number.isFinite(sample) && list.length > 0) {
-      out[sample] = list;
+    const normalized = normalizeSliceTag(entry);
+    if (Number.isFinite(sample) && normalized) {
+      out[sample] = normalized;
     }
   });
   return out;
@@ -48,55 +64,108 @@ function readTagMap(raw) {
 
 function cloneTagMap(map) {
   return Object.fromEntries(
-    Object.entries(map || {}).map(([start, tags]) => [
-      start,
-      normalizeTagList(tags),
-    ])
+    Object.entries(map || {})
+      .map(([start, entry]) => {
+        const normalized = normalizeSliceTag(entry);
+        return normalized ? [start, normalized] : null;
+      })
+      .filter(Boolean)
   );
 }
 
-export { readTagMap, normalizeTag, normalizeTagList };
+function formatSliceTag(entry) {
+  const normalized = normalizeSliceTag(entry);
+  if (!normalized) {
+    return "";
+  }
+  const parts = [];
+  const cat = formatCategoryPath(normalized.category);
+  if (cat) {
+    parts.push(cat);
+  }
+  if (normalized.descriptors.length > 0) {
+    parts.push(normalized.descriptors.join(", "));
+  }
+  return parts.join(" · ");
+}
+
+/** Flat labels for a slice (path segments + descriptors) — search / counts. */
+function labelsForEntry(entry) {
+  const normalized = normalizeSliceTag(entry);
+  if (!normalized) {
+    return [];
+  }
+  const out = [];
+  if (normalized.category.length > 0) {
+    out.push(formatCategoryPath(normalized.category));
+  }
+  normalized.descriptors.forEach((d) => out.push(d));
+  return out;
+}
+
+export {
+  readTagMap,
+  normalizeTag,
+  normalizeTagList,
+  normalizeSliceTag,
+  formatSliceTag,
+  labelsForEntry,
+  cloneTagMap,
+};
 
 export const tagsApi = {
-  tagsFor(start) {
+  sliceTagFor(start) {
     const sample = Number(start);
     if (!Number.isFinite(sample)) {
-      return [];
+      return null;
     }
-    return normalizeTagList(
+    return normalizeSliceTag(
       this.sliceTags?.[sample] ?? this.sliceTags?.[String(sample)]
     );
   },
 
-  /** @deprecated use tagsFor — kept for callers expecting a display string */
-  tagFor(start) {
-    return this.tagsFor(start).join(", ");
+  /** Display labels (category path + descriptors). */
+  tagsFor(start) {
+    return labelsForEntry(this.sliceTagFor(start));
   },
 
-  setSliceTags(start, tags) {
+  tagFor(start) {
+    return formatSliceTag(this.sliceTagFor(start));
+  },
+
+  setSliceTag(start, entry) {
     const sample = Number(start);
     if (!Number.isFinite(sample)) {
       return;
     }
-    const list = normalizeTagList(tags);
+    const normalized = normalizeSliceTag(entry);
     delete this.sliceTags[sample];
     delete this.sliceTags[String(sample)];
-    if (list.length > 0) {
-      this.sliceTags[sample] = list;
+    if (normalized) {
+      this.sliceTags[sample] = normalized;
     }
     this.storeMap?.();
+  },
+
+  /** @deprecated prefer setSliceTag — accepts {category,descriptors} or clears */
+  setSliceTags(start, tags) {
+    if (tags && typeof tags === "object" && !Array.isArray(tags)) {
+      this.setSliceTag(start, tags);
+      return;
+    }
+    this.setSliceTag(start, null);
   },
 
   moveTag(from, to) {
     if (from === to) {
       return;
     }
-    const value = normalizeTagList(
+    const value = normalizeSliceTag(
       this.sliceTags[from] ?? this.sliceTags[String(from)]
     );
     delete this.sliceTags[from];
     delete this.sliceTags[String(from)];
-    if (value.length > 0) {
+    if (value) {
       this.sliceTags[to] = value;
     }
   },
@@ -109,38 +178,26 @@ export const tagsApi = {
     });
   },
 
-  /** Unique tags across all samples for autocomplete. */
-  knownSliceTags() {
-    const tags = new Set();
-    const add = (map) => {
-      Object.values(map || {}).forEach((value) => {
-        normalizeTagList(value).forEach((tag) => tags.add(tag));
-      });
-    };
-    add(this.sliceTags);
-    SampleRecordings.items.forEach((item) => add(item.map?.sliceTags));
-    return [...tags].sort((left, right) =>
-      left.localeCompare(right, undefined, { sensitivity: "base" })
-    );
-  },
-
   ensureTagModal() {
     return document.getElementById("sliceTagModal");
   },
 
-  openTagModal(start) {
+  async openTagModal(start) {
     const modal = this.ensureTagModal();
-    const input = document.getElementById("sliceTagInput");
-    if (!modal || !input) {
+    if (!modal) {
       return;
     }
+    await this.loadCustomDescriptors();
     this.tagModalStart = Number(start);
-    this.tagModalDraft = this.tagsFor(this.tagModalStart);
-    input.value = "";
-    this.renderTagChips();
-    this.renderTagSuggestions("");
+    const existing = this.sliceTagFor(this.tagModalStart);
+    this.tagModalDraft = {
+      category: existing?.category ? [...existing.category] : [],
+      descriptors: existing?.descriptors ? [...existing.descriptors] : [],
+    };
+    this.renderTagCategoryUi();
+    this.renderTagDescriptorUi();
     modal.showModal();
-    input.focus();
+    document.getElementById("sliceTagDescriptorInput")?.focus();
   },
 
   closeTagModal() {
@@ -150,119 +207,262 @@ export const tagsApi = {
     }
     this.tagModalStart = null;
     this.tagModalDraft = null;
-    const list = document.getElementById("sliceTagSuggestions");
-    if (list) {
-      list.replaceChildren();
-      list.hidden = true;
-    }
-    const chips = document.getElementById("sliceTagChips");
-    if (chips) {
-      chips.replaceChildren();
-    }
   },
 
-  renderTagChips() {
-    const chips = document.getElementById("sliceTagChips");
-    if (!chips) {
+  renderTagCategoryUi() {
+    const pathEl = document.getElementById("sliceTagCategoryPath");
+    const optionsEl = document.getElementById("sliceTagCategoryOptions");
+    if (!pathEl || !optionsEl || !this.tagModalDraft) {
       return;
     }
-    const draft = Array.isArray(this.tagModalDraft) ? this.tagModalDraft : [];
-    chips.replaceChildren();
-    chips.hidden = draft.length === 0;
-    draft.forEach((tag) => {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "slice-tag-chip";
-      chip.title = `Remove ${tag}`;
-      const label = document.createElement("span");
-      label.textContent = tag;
-      const remove = document.createElement("span");
-      remove.setAttribute("aria-hidden", "true");
-      remove.textContent = "×";
-      chip.append(label, remove);
-      chip.addEventListener("click", () => {
-        this.tagModalDraft = (
-          Array.isArray(this.tagModalDraft) ? this.tagModalDraft : []
-        ).filter((entry) => entry.toLowerCase() !== tag.toLowerCase());
-        this.renderTagChips();
-        this.renderTagSuggestions(
-          document.getElementById("sliceTagInput")?.value || ""
-        );
+
+    const path = this.tagModalDraft.category || [];
+    pathEl.replaceChildren();
+
+    const rootBtn = document.createElement("button");
+    rootBtn.type = "button";
+    rootBtn.className = "slice-tag-crumb";
+    rootBtn.textContent = "All";
+    rootBtn.classList.toggle("is-active", path.length === 0);
+    rootBtn.addEventListener("click", () => {
+      this.tagModalDraft.category = [];
+      this.renderTagCategoryUi();
+    });
+    pathEl.append(rootBtn);
+
+    path.forEach((label, index) => {
+      const sep = document.createElement("span");
+      sep.className = "slice-tag-crumb-sep";
+      sep.textContent = "›";
+      const crumb = document.createElement("button");
+      crumb.type = "button";
+      crumb.className = "slice-tag-crumb";
+      crumb.textContent = label;
+      crumb.classList.toggle("is-active", index === path.length - 1);
+      crumb.addEventListener("click", () => {
+        this.tagModalDraft.category = path.slice(0, index + 1);
+        this.renderTagCategoryUi();
       });
-      chips.append(chip);
+      pathEl.append(sep, crumb);
+    });
+
+    const children = findCategoryChildren(path);
+    optionsEl.replaceChildren();
+    if (children.length === 0) {
+      const done = document.createElement("p");
+      done.className = "slice-tag-hint";
+      done.textContent = path.length
+        ? `Selected: ${formatCategoryPath(path)}`
+        : "Pick a category";
+      optionsEl.append(done);
+      return;
+    }
+
+    children.forEach((node) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "slice-tag-option";
+      btn.textContent = node.label;
+      if (node.children?.length) {
+        btn.classList.add("has-children");
+      }
+      btn.addEventListener("click", () => {
+        this.tagModalDraft.category = [...path, node.label];
+        this.renderTagCategoryUi();
+      });
+      optionsEl.append(btn);
     });
   },
 
-  addTagToDraft(tag) {
-    const label = normalizeTag(tag);
-    if (!label) {
+  isPresetDescriptor(label) {
+    const key = normalizeTag(label).toLowerCase();
+    return SLICE_DESCRIPTOR_PRESETS.some((p) => p.toLowerCase() === key);
+  },
+
+  /** Presets + user-added descriptors (deduped, presets first). */
+  allDescriptors() {
+    const out = [];
+    const seen = new Set();
+    const push = (label) => {
+      const name = normalizeTag(label);
+      if (!name) {
+        return;
+      }
+      const key = name.toLowerCase();
+      if (seen.has(key)) {
+        return;
+      }
+      seen.add(key);
+      out.push(name);
+    };
+    SLICE_DESCRIPTOR_PRESETS.forEach(push);
+    (this.customDescriptors || []).forEach(push);
+    return out;
+  },
+
+  async loadCustomDescriptors() {
+    try {
+      const list = await window.daw?.descriptors?.list?.();
+      this.customDescriptors = normalizeTagList(list);
+    } catch {
+      this.customDescriptors = Array.isArray(this.customDescriptors)
+        ? this.customDescriptors
+        : [];
+    }
+  },
+
+  async registerCustomDescriptor(label) {
+    const name = normalizeTag(label);
+    if (!name || this.isPresetDescriptor(name)) {
+      return name;
+    }
+    const existing = (this.customDescriptors || []).some(
+      (entry) => entry.toLowerCase() === name.toLowerCase()
+    );
+    if (!existing) {
+      this.customDescriptors = normalizeTagList([
+        ...(this.customDescriptors || []),
+        name,
+      ]);
+    }
+    try {
+      const saved = await window.daw?.descriptors?.add?.(name);
+      if (Array.isArray(saved)) {
+        this.customDescriptors = normalizeTagList(saved);
+      }
+    } catch {
+      // Keep in-memory list if persist fails.
+    }
+    return name;
+  },
+
+  async removeCustomDescriptor(label) {
+    const name = normalizeTag(label);
+    if (!name || this.isPresetDescriptor(name)) {
+      return;
+    }
+    this.customDescriptors = (this.customDescriptors || []).filter(
+      (entry) => entry.toLowerCase() !== name.toLowerCase()
+    );
+    if (this.tagModalDraft) {
+      this.tagModalDraft.descriptors = (
+        this.tagModalDraft.descriptors || []
+      ).filter((entry) => entry.toLowerCase() !== name.toLowerCase());
+    }
+    try {
+      const saved = await window.daw?.descriptors?.remove?.(name);
+      if (Array.isArray(saved)) {
+        this.customDescriptors = normalizeTagList(saved);
+      }
+    } catch {
+      // Keep in-memory list if persist fails.
+    }
+    this.renderTagDescriptorUi();
+  },
+
+  renderTagDescriptorUi() {
+    const presetsEl = document.getElementById("sliceTagDescriptors");
+    const input = document.getElementById("sliceTagDescriptorInput");
+    if (!presetsEl || !this.tagModalDraft) {
+      return;
+    }
+
+    const selected = new Set(
+      (this.tagModalDraft.descriptors || []).map((d) => d.toLowerCase())
+    );
+
+    presetsEl.replaceChildren();
+    this.allDescriptors().forEach((label) => {
+      const custom = !this.isPresetDescriptor(label);
+      const wrap = document.createElement("div");
+      wrap.className = "slice-tag-descriptor-wrap";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "slice-tag-descriptor";
+      btn.classList.toggle("is-active", selected.has(label.toLowerCase()));
+      btn.textContent = label;
+      btn.title = custom ? `${label} (custom — right-click to remove)` : label;
+      btn.addEventListener("click", () => {
+        this.toggleDescriptor(label);
+      });
+      if (custom) {
+        btn.addEventListener("contextmenu", (event) => {
+          event.preventDefault();
+          this.removeCustomDescriptor(label);
+        });
+      }
+      wrap.append(btn);
+
+      if (custom) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "slice-tag-descriptor-remove";
+        remove.title = `Remove “${label}” from descriptors`;
+        remove.setAttribute("aria-label", `Remove ${label}`);
+        remove.textContent = "×";
+        remove.addEventListener("click", (event) => {
+          event.stopPropagation();
+          this.removeCustomDescriptor(label);
+        });
+        wrap.append(remove);
+      }
+
+      presetsEl.append(wrap);
+    });
+
+    if (input && document.activeElement !== input) {
+      input.value = "";
+    }
+  },
+
+  toggleDescriptor(label) {
+    const name = normalizeTag(label);
+    if (!name || !this.tagModalDraft) {
+      return;
+    }
+    const list = Array.isArray(this.tagModalDraft.descriptors)
+      ? [...this.tagModalDraft.descriptors]
+      : [];
+    const idx = list.findIndex((d) => d.toLowerCase() === name.toLowerCase());
+    if (idx >= 0) {
+      list.splice(idx, 1);
+    } else {
+      list.push(name);
+    }
+    this.tagModalDraft.descriptors = list;
+    this.renderTagDescriptorUi();
+  },
+
+  async addDescriptorFromInput() {
+    const input = document.getElementById("sliceTagDescriptorInput");
+    const value = normalizeTag(input?.value);
+    if (!value) {
       return false;
     }
-    const draft = Array.isArray(this.tagModalDraft) ? this.tagModalDraft : [];
-    if (draft.some((entry) => entry.toLowerCase() === label.toLowerCase())) {
-      return false;
+    await this.registerCustomDescriptor(value);
+    const list = Array.isArray(this.tagModalDraft?.descriptors)
+      ? this.tagModalDraft.descriptors
+      : [];
+    if (!list.some((d) => d.toLowerCase() === value.toLowerCase())) {
+      this.tagModalDraft.descriptors = [...list, value];
     }
-    this.tagModalDraft = [...draft, label];
-    this.renderTagChips();
+    if (input) {
+      input.value = "";
+    }
+    this.renderTagDescriptorUi();
+    input?.focus();
     return true;
   },
 
-  renderTagSuggestions(query) {
-    const list = document.getElementById("sliceTagSuggestions");
-    if (!list) {
+  async saveTagModal() {
+    const start = this.tagModalStart;
+    if (start == null) {
       return;
     }
-    const q = normalizeTag(query).toLowerCase();
-    const draft = new Set(
-      (Array.isArray(this.tagModalDraft) ? this.tagModalDraft : []).map((tag) =>
-        tag.toLowerCase()
-      )
-    );
-    const matches = this.knownSliceTags()
-      .filter((tag) => {
-        const lower = tag.toLowerCase();
-        if (draft.has(lower)) {
-          return false;
-        }
-        return !q || lower.includes(q);
-      })
-      .slice(0, 12);
-    list.replaceChildren();
-    if (matches.length === 0) {
-      list.hidden = true;
-      return;
-    }
-    list.hidden = false;
-    matches.forEach((tag) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "slice-tag-suggestion";
-      button.textContent = tag;
-      button.addEventListener("mousedown", (event) => event.preventDefault());
-      button.addEventListener("click", () => {
-        this.addTagToDraft(tag);
-        const input = document.getElementById("sliceTagInput");
-        if (input) {
-          input.value = "";
-          this.renderTagSuggestions("");
-          input.focus();
-        }
-      });
-      list.append(button);
-    });
-  },
-
-  saveTagModal() {
-    const input = document.getElementById("sliceTagInput");
-    if (this.tagModalStart == null) {
-      return;
-    }
-    // Commit any text still in the input as another tag.
-    if (input?.value) {
-      this.addTagToDraft(input.value);
-      input.value = "";
-    }
-    this.setSliceTags(this.tagModalStart, this.tagModalDraft || []);
+    await this.addDescriptorFromInput();
+    const draft = this.tagModalDraft;
+    this.setSliceTag(start, draft);
     this.closeTagModal();
     this.syncSlices?.();
     if (this.searchOpen) {
@@ -273,49 +473,29 @@ export const tagsApi = {
 
   bindTagModal() {
     const modal = this.ensureTagModal();
-    const input = document.getElementById("sliceTagInput");
     const save = document.getElementById("sliceTagSave");
     const cancel = document.getElementById("sliceTagCancel");
     const clear = document.getElementById("sliceTagClear");
+    const input = document.getElementById("sliceTagDescriptorInput");
+    const add = document.getElementById("sliceTagDescriptorAdd");
     if (!modal || modal.dataset.bound === "1") {
       return;
     }
     modal.dataset.bound = "1";
-    input?.addEventListener("input", () => {
-      this.renderTagSuggestions(input.value);
-    });
+    this.loadCustomDescriptors?.();
     input?.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
-        const value = input.value;
-        if (normalizeTag(value)) {
-          this.addTagToDraft(value);
-          input.value = "";
-          this.renderTagSuggestions("");
-        } else {
-          this.saveTagModal();
-        }
-      } else if (event.key === "Backspace" && !input.value) {
-        const draft = Array.isArray(this.tagModalDraft)
-          ? this.tagModalDraft
-          : [];
-        if (draft.length > 0) {
-          this.tagModalDraft = draft.slice(0, -1);
-          this.renderTagChips();
-          this.renderTagSuggestions("");
-        }
+        this.addDescriptorFromInput();
       }
     });
+    add?.addEventListener("click", () => this.addDescriptorFromInput());
     save?.addEventListener("click", () => this.saveTagModal());
     cancel?.addEventListener("click", () => this.closeTagModal());
     clear?.addEventListener("click", () => {
-      this.tagModalDraft = [];
-      if (input) {
-        input.value = "";
-      }
-      this.renderTagChips();
-      this.renderTagSuggestions("");
-      input?.focus();
+      this.tagModalDraft = { category: [], descriptors: [] };
+      this.renderTagCategoryUi();
+      this.renderTagDescriptorUi();
     });
     modal.addEventListener("close", () => {
       this.tagModalStart = null;
@@ -323,5 +503,3 @@ export const tagsApi = {
     });
   },
 };
-
-export { cloneTagMap };

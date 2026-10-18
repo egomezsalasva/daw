@@ -214,9 +214,9 @@ export const transientsApi = {
         } else {
           status.textContent = `${label} · press a letter`;
         }
-        const tags = this.tagsFor?.(this.selectedChunk) || [];
-        if (this.selectedChunk !== null && tags.length > 0) {
-          status.textContent += ` · ${tags.join(", ")}`;
+        const tagLabel = this.tagFor?.(this.selectedChunk) || "";
+        if (this.selectedChunk !== null && tagLabel) {
+          status.textContent += ` · ${tagLabel}`;
         }
         const reverb = this.reverbForSelected();
         if (this.selectedChunk !== null && reverb > 0) {

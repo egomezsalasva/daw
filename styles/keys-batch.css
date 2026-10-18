@@ -249,6 +249,19 @@
   gap: 4px;
 }
 
+.tag-search-group {
+  margin: 8px 0 2px;
+  padding: 0 4px;
+  color: #7a8a9a;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tag-search-group:first-child {
+  margin-top: 0;
+}
+
 .tag-search-tag {
   display: flex;
   align-items: center;

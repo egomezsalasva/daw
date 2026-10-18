@@ -37,4 +37,10 @@ contextBridge.exposeInMainWorld("daw", {
     random: (payload) => ipcRenderer.invoke("samplette:random", payload),
     audioUrl: (videoId) => ipcRenderer.invoke("samplette:audioUrl", videoId),
   },
+  descriptors: {
+    list: () => ipcRenderer.invoke("descriptors:list"),
+    set: (list) => ipcRenderer.invoke("descriptors:set", list),
+    add: (value) => ipcRenderer.invoke("descriptors:add", value),
+    remove: (value) => ipcRenderer.invoke("descriptors:remove", value),
+  },
 });

@@ -270,9 +270,8 @@ export const batchApi = {
     }
     const tagButton = menu.querySelector('[data-action="tag"]');
     if (tagButton) {
-      const existing = this.tagsFor?.(this.sliceMenuStart) || [];
-      tagButton.textContent =
-        existing.length > 0 ? `Tags (${existing.length})` : "Add tags";
+      const existing = this.sliceTagFor?.(this.sliceMenuStart);
+      tagButton.textContent = existing ? "Edit tags" : "Add tags";
     }
     menu.hidden = false;
     const pad = 4;

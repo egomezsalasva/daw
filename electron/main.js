@@ -8,12 +8,14 @@ const { registerLibraryIpc } = require("./library");
 const { registerPacksIpc } = require("./packs");
 const { registerSongsIpc } = require("./songs");
 const { registerStemsIpc } = require("./stems");
+const { registerDescriptorsIpc } = require("./descriptors");
 const { installYoutubeEmbedReferer } = require("./youtube-referer");
 
 registerLibraryIpc(ipcMain);
 registerPacksIpc(ipcMain);
 registerSongsIpc(ipcMain);
 registerStemsIpc(ipcMain);
+registerDescriptorsIpc(ipcMain);
 registerSampletteIpc(ipcMain);
 
 ipcMain.on("daw:log", (_event, args) => {

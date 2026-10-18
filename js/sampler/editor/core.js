@@ -30,6 +30,8 @@ export const Sampler = {
   batchTileMenuEntry: null,
   tagModalStart: null,
   tagModalDraft: null,
+  /** User-added descriptors (persisted); merged with presets in the tag modal. */
+  customDescriptors: [],
   chunkKeys: {},
   chunkMidi: {},
   sliceReverb: {},
