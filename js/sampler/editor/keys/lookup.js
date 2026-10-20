@@ -113,7 +113,9 @@ export const keysLookupApi = {
     // Play from the binding's buffer directly — do not loadIntoSampler
     // (that stash/split/draw path is what made Q→A feel delayed).
     const fallback = SampleRecordings.items.find(
-      (entry) => String(entry.id) === String(binding.takeId || "")
+      (entry) =>
+        String(entry.id) ===
+        String(binding.takeId || binding.sampleRecordingId || "")
     );
     playbackApi.playBinding.call(this, fallback, binding);
     const voice = this.playBinding;
@@ -123,6 +125,95 @@ export const keysLookupApi = {
     ) {
       this.selectedChunk = Number(voice.start);
     }
+  },
+
+  /** Resolve a pack binding to a concrete slice to navigate to. */
+  sliceTargetFromBinding(binding) {
+    if (!binding) {
+      return null;
+    }
+    if (binding.random) {
+      const entries = batchEntriesFromBinding(binding);
+      if (!entries.length) {
+        return null;
+      }
+      const current = String(SampleRecordings.selectedId || "");
+      const preferred =
+        entries.find((entry) => entry.takeId === current) || entries[0];
+      return {
+        takeId: String(preferred.takeId),
+        start: Number(preferred.start),
+        pitched: false,
+        semitone: 0,
+      };
+    }
+    const takeId = String(binding.takeId || binding.sampleRecordingId || "");
+    const start = Number(binding.start);
+    if (!takeId || !Number.isFinite(start)) {
+      return null;
+    }
+    return {
+      takeId,
+      start,
+      pitched: Boolean(binding.pitched),
+      semitone: Number(binding.semitone) || 0,
+    };
+  },
+
+  /**
+   * Navigate from an assigned key: open the batch panel for random keys,
+   * otherwise load the sample and select the slice.
+   * @param {object} binding
+   * @param {{ kind?: "letter"|"midi", id?: string|number } | null} keyRef
+   */
+  goToBindingSlice(binding, keyRef = null) {
+    this.hideKeyAssignMenu?.();
+    this.closeTagSearch?.();
+
+    if (binding?.random) {
+      const entries = batchEntriesFromBinding(binding);
+      if (entries.length < 2 || !keyRef?.kind || keyRef.id == null) {
+        return false;
+      }
+      const current = String(SampleRecordings.selectedId || "");
+      const preferred =
+        entries.find((entry) => entry.takeId === current) || entries[0];
+      if (typeof SampleRecordings.openInSampler === "function") {
+        SampleRecordings.openInSampler(preferred.takeId);
+      } else {
+        SampleRecordings.select?.(preferred.takeId);
+      }
+      this.openBatchEntry?.(
+        {
+          kind: keyRef.kind,
+          id: String(keyRef.id),
+          binding,
+        },
+        { play: false }
+      );
+      return true;
+    }
+
+    const target = this.sliceTargetFromBinding(binding);
+    if (!target) {
+      return false;
+    }
+    this.closeBatchPanel?.();
+    // openInSampler switches to the sampler tab and loads the take.
+    if (typeof SampleRecordings.openInSampler === "function") {
+      SampleRecordings.openInSampler(target.takeId);
+    } else {
+      SampleRecordings.select?.(target.takeId);
+    }
+    this.selectedChunk = Number(target.start);
+    this.selectedPitch = target.pitched ? target.semitone : null;
+    this.selectedTransient = null;
+    this.focusSlice?.(this.selectedChunk);
+    this.syncSlices?.();
+    this.syncPitchKeys?.();
+    this.syncChunkButtons?.();
+    this.draw?.();
+    return true;
   },
 
   midiForStart(start) {

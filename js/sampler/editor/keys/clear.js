@@ -32,6 +32,13 @@ export const keysClearApi = {
       semitone = 0,
     } = {}
   ) {
+    // Block clears that ride on a right-click / menu gesture.
+    if (
+      this.suppressKeyClearUntil &&
+      performance.now() < this.suppressKeyClearUntil
+    ) {
+      return;
+    }
     const sample = Number(start);
     const takeId = SampleRecordings.selectedId;
     const tone = Number(semitone) || 0;

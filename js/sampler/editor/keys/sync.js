@@ -25,12 +25,126 @@ function bindingIsPlaying(binding, voice, playing) {
 }
 
 export const keysSyncApi = {
-  makeChunkBadge(label, left, top, onClear) {
+  ensureKeyAssignMenu() {
+    if (this.keyAssignMenu) {
+      return this.keyAssignMenu;
+    }
+    const menu = document.createElement("div");
+    menu.className = "sampler-slice-menu key-assign-menu";
+    menu.hidden = true;
+    menu.setAttribute("role", "menu");
+    document.body.append(menu);
+    this.keyAssignMenu = menu;
+    window.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!menu.hidden && !menu.contains(event.target)) {
+          this.hideKeyAssignMenu();
+        }
+      },
+      true
+    );
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        this.hideKeyAssignMenu();
+      }
+    });
+    return menu;
+  },
+
+  hideKeyAssignMenu() {
+    if (this.keyAssignMenu) {
+      this.keyAssignMenu.hidden = true;
+      this.keyAssignMenu.replaceChildren();
+    }
+    this.keyAssignMenuOpenedAt = 0;
+  },
+
+  showKeyAssignMenu(event, binding, keyRef = null) {
+    const isBatch = Boolean(binding?.random);
+    if (isBatch) {
+      if (!keyRef?.kind || keyRef.id == null) {
+        return;
+      }
+    } else if (!binding || !this.sliceTargetFromBinding?.(binding)) {
+      return;
+    }
+    this.hideSliceMenu?.();
+    this.hideBatchTileMenu?.();
+    const menu = this.ensureKeyAssignMenu();
+    menu.replaceChildren();
+
+    // macOS fires contextmenu on mousedown; the following mouseup must not
+    // activate a menu item that appeared under the cursor.
+    const openedAt = performance.now();
+    this.keyAssignMenuOpenedAt = openedAt;
+
+    const go = document.createElement("button");
+    go.type = "button";
+    go.setAttribute("role", "menuitem");
+    go.textContent = isBatch ? "Go to batch" : "Go to slice";
+    let activated = false;
+    const activate = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (activated || performance.now() - openedAt < 350) {
+        return;
+      }
+      activated = true;
+      this.hideKeyAssignMenu();
+      const goBinding = binding;
+      const goRef = keyRef;
+      window.setTimeout(() => {
+        this.goToBindingSlice(goBinding, goRef);
+      }, 0);
+    };
+    go.addEventListener("pointerdown", (pointerEvent) => {
+      // Keep the outside-close listener from seeing this press.
+      pointerEvent.stopPropagation();
+      if (pointerEvent.button !== 0) {
+        pointerEvent.preventDefault();
+      }
+    });
+    go.addEventListener("pointerup", (pointerEvent) => {
+      pointerEvent.preventDefault();
+      pointerEvent.stopPropagation();
+      if (pointerEvent.button !== 0) {
+        return;
+      }
+      activate(pointerEvent);
+    });
+    go.addEventListener("click", (event) => {
+      // Swallow leftover click; activation happens on left pointerup.
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    menu.append(go);
+
+    menu.hidden = false;
+    const pad = 4;
+    const width = menu.offsetWidth || 140;
+    const height = menu.offsetHeight || 36;
+    // Offset so the releasing mouse button does not land on the item.
+    const left = Math.min(
+      window.innerWidth - width - pad,
+      Math.max(pad, event.clientX + 8)
+    );
+    const top = Math.min(
+      window.innerHeight - height - pad,
+      Math.max(pad, event.clientY + 8)
+    );
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  },
+
+  makeChunkBadge(label, left, top, onClear, keyRef = null) {
     const badge = document.createElement("button");
     badge.type = "button";
     badge.className = "chunk-key-badge";
-    badge.setAttribute("aria-label", `Clear ${label}`);
-    badge.title = `Clear ${label}`;
+    badge.setAttribute("aria-label", `Key ${label}`);
+    badge.title = keyRef
+      ? `${label} · right-click for options`
+      : `Clear ${label}`;
     badge.style.left = `${left}px`;
     badge.style.top = `${top}px`;
     const text = document.createElement("span");
@@ -39,10 +153,40 @@ export const keysSyncApi = {
     const clear = document.createElement("span");
     clear.className = "chunk-key-clear";
     clear.textContent = "×";
+    clear.title = `Clear ${label}`;
     badge.append(text, clear);
-    badge.addEventListener("click", (event) => {
+    // Require a real left press+release on the ×. A macOS right-click
+    // synthesizes a click after contextmenu and must not unassign.
+    let armed = false;
+    clear.addEventListener("pointerdown", (event) => {
       event.stopPropagation();
-      onClear();
+      armed = event.button === 0;
+    });
+    clear.addEventListener("pointerup", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const shouldClear = armed && event.button === 0;
+      armed = false;
+      if (shouldClear) {
+        onClear();
+      }
+    });
+    clear.addEventListener("pointerleave", () => {
+      armed = false;
+    });
+    clear.addEventListener("click", (event) => {
+      // Swallow synthetic clicks; clearing is handled on pointerup.
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    badge.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      armed = false;
+      this.suppressKeyClearUntil = performance.now() + 500;
+      if (keyRef?.binding) {
+        this.showKeyAssignMenu(event, keyRef.binding, keyRef);
+      }
     });
     return badge;
   },
@@ -91,17 +235,40 @@ export const keysSyncApi = {
       let top = 2;
 
       if (letter) {
+        const letterKey = String(letter).toLowerCase();
         layer.append(
-          this.makeChunkBadge(letter.toUpperCase(), left, top, () =>
-            this.clearSliceLetter(range.start)
+          this.makeChunkBadge(
+            letter.toUpperCase(),
+            left,
+            top,
+            () => this.clearSliceLetter(range.start),
+            {
+              kind: "letter",
+              id: letterKey,
+              binding: SlicePack.get(letterKey) || {
+                takeId: SampleRecordings.selectedId,
+                start: range.start,
+              },
+            }
           )
         );
         top += row;
       }
       if (midi != null) {
         layer.append(
-          this.makeChunkBadge(midiNoteName(midi), left, top, () =>
-            this.clearSliceMidi(range.start)
+          this.makeChunkBadge(
+            midiNoteName(midi),
+            left,
+            top,
+            () => this.clearSliceMidi(range.start),
+            {
+              kind: "midi",
+              id: String(midi),
+              binding: SlicePack.getMidi(midi) || {
+                takeId: SampleRecordings.selectedId,
+                start: range.start,
+              },
+            }
           )
         );
         top += row;
@@ -233,11 +400,41 @@ export const keysSyncApi = {
           ? `${letter.toUpperCase()} · ${item?.name || "clip"} · random batch`
           : `${letter.toUpperCase()} · ${item?.name || "clip"}`;
       button.dataset.letter = letter;
-      button.addEventListener("mousedown", (event) => event.preventDefault());
-      button.addEventListener("click", () => {
+      // Arm left press/release only — macOS right-click can synthesize a
+      // click that would play → syncBatchUi → prune and wipe the key.
+      let armed = false;
+      button.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) {
+          armed = false;
+          return;
+        }
+        event.preventDefault();
+        armed = true;
+      });
+      button.addEventListener("pointerup", (event) => {
+        if (!armed || event.button !== 0) {
+          armed = false;
+          return;
+        }
+        armed = false;
         Tracks.recordHitKeyAt = performance.now();
-        // Same path as keyboard — play only, no pack/UI rebuild.
         this.recallLetter(SlicePack.get(letter) || binding);
+      });
+      button.addEventListener("pointerleave", () => {
+        armed = false;
+      });
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+      });
+      button.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        armed = false;
+        this.suppressKeyClearUntil = performance.now() + 500;
+        this.showKeyAssignMenu(event, SlicePack.get(letter) || binding, {
+          kind: "letter",
+          id: letter,
+        });
       });
       root.append(button);
     });
@@ -278,10 +475,39 @@ export const keysSyncApi = {
         : binding.random
           ? `${midiNoteName(note)} · ${item?.name || "clip"} · random batch`
           : `${midiNoteName(note)} · ${item?.name || "clip"}`;
-      button.addEventListener("mousedown", (event) => event.preventDefault());
-      button.addEventListener("click", () => {
+      let armed = false;
+      button.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) {
+          armed = false;
+          return;
+        }
+        event.preventDefault();
+        armed = true;
+      });
+      button.addEventListener("pointerup", (event) => {
+        if (!armed || event.button !== 0) {
+          armed = false;
+          return;
+        }
+        armed = false;
         Tracks.recordHitKeyAt = performance.now();
         this.recallLetter(binding);
+      });
+      button.addEventListener("pointerleave", () => {
+        armed = false;
+      });
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+      });
+      button.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        armed = false;
+        this.suppressKeyClearUntil = performance.now() + 500;
+        this.showKeyAssignMenu(event, binding, {
+          kind: "midi",
+          id: String(note),
+        });
       });
       root.append(button);
     });

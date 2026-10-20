@@ -174,8 +174,10 @@ export const searchApi = {
     }
     this.selectedChunk = Number(entry.start);
     this.selectedPitch = null;
+    this.focusSlice?.(this.selectedChunk);
     this.syncSlices?.();
     this.syncPitchKeys?.();
+    this.syncChunkButtons?.();
     this.draw?.();
   },
 

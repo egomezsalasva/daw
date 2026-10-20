@@ -28,6 +28,9 @@ export const Sampler = {
   sliceMenuStart: null,
   batchTileMenu: null,
   batchTileMenuEntry: null,
+  keyAssignMenu: null,
+  keyAssignMenuOpenedAt: 0,
+  suppressKeyClearUntil: 0,
   tagModalStart: null,
   tagModalDraft: null,
   /** User-added descriptors (persisted); merged with presets in the tag modal. */

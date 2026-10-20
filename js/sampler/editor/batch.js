@@ -204,8 +204,10 @@ export const batchApi = {
     }
     this.selectedChunk = Number(entry.start);
     this.selectedPitch = null;
+    this.focusSlice?.(this.selectedChunk);
     this.syncSlices?.();
     this.syncPitchKeys?.();
+    this.syncChunkButtons?.();
     this.draw();
   },
 
@@ -342,6 +344,19 @@ export const batchApi = {
     return ranges.some((range) => range.start === start);
   },
 
+  /** Softer check for prune: take still exists and start is in-buffer. */
+  batchEntryInLibrary(entry) {
+    const takeId = String(entry?.takeId || "");
+    const start = Number(entry?.start);
+    if (!takeId || !Number.isFinite(start) || start < 0) {
+      return false;
+    }
+    const item = SampleRecordings.items.find(
+      (row) => String(row.id) === takeId
+    );
+    return Boolean(item?.buffer && start < item.buffer.length);
+  },
+
   currentBatchEntries() {
     return normalizeBatchEntries(
       this.batchStarts,
@@ -361,7 +376,9 @@ export const batchApi = {
         return;
       }
       const raw = batchEntriesFromBinding(binding);
-      const kept = raw.filter((entry) => this.batchEntryIsLive(entry));
+      // Use in-library (not live-range) so a routine play/UI sync cannot
+      // wipe a key just because chop markers briefly disagree.
+      const kept = raw.filter((entry) => this.batchEntryInLibrary(entry));
       if (kept.length === raw.length) {
         return;
       }
