@@ -13,6 +13,9 @@ const { loadSong, stop, setBpm, layoutLoop, syncUi } = vi.hoisted(() => ({
 
 vi.mock("../shared/audio.js", () => ({ encodeWav: vi.fn() }));
 vi.mock("../sampler/editor/core.js", () => ({ Sampler: {} }));
+vi.mock("../sampler/slice-pack/index.js", () => ({
+  SlicePack: { keys: {}, midi: {} },
+}));
 vi.mock("./tracks/core.js", () => ({
   Tracks: { loadSong },
 }));

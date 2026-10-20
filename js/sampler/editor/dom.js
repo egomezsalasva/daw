@@ -4,7 +4,7 @@ export const samplerName = document.getElementById("samplerName");
 export const samplerTime = document.getElementById("samplerTime");
 export const samplerRecDot = document.getElementById("samplerRecDot");
 export const waveformCanvas = document.getElementById("waveform");
-export const waveformCtx = waveformCanvas.getContext("2d");
+export const waveformCtx = waveformCanvas?.getContext?.("2d") ?? null;
 
 export const waveUi = {
   clickTimer: null,
@@ -13,6 +13,9 @@ export const waveUi = {
 };
 
 export function waveRatio(clientX) {
+  if (!waveformCanvas) {
+    return 0;
+  }
   const rect = waveformCanvas.getBoundingClientRect();
   if (rect.width <= 0) {
     return 0;
