@@ -1,12 +1,54 @@
 ---
-description: Ask before changing any test files; keep tests stable as regression locks
+description: Require Accept/Decline approval before any test file change
 alwaysApply: true
 ---
 
 # Protect test files
 
-- Never create, edit, delete, or rewrite test files without explicit user permission first.
-- Test files are regression locks: prefer changing product code to make existing tests pass.
-- Matching paths include `**/*.test.js`, `**/*.test.ts`, `**/*.spec.js`, `**/*.spec.ts`, `**/__tests__/**`, and Vitest/Jest setup files.
-- If a task seems to require a test change, stop and ask: what to change, why, and wait for approval before editing.
-- Reading or running tests is fine without asking.
+Test files are regression locks. Prefer fixing product code so existing tests pass.
+
+## Hard stop — ask before any test edit
+
+Never create, edit, delete, rename, or rewrite a test file until the user **Accept**s.
+
+Matching paths include:
+- `**/*.test.js`, `**/*.test.ts`, `**/*.spec.js`, `**/*.spec.ts`
+- `**/__tests__/**`
+- Vitest/Jest setup files (e.g. `vitest.setup.*`, `jest.setup.*`)
+
+This applies even when:
+- tests are failing
+- the user pastes a failure log
+- a mock seems required
+- you already wrote related product code
+- the change looks “small” or “obvious”
+
+Reading or running tests is fine without asking.
+
+## Hard enforcement (Cursor hook)
+
+Project hooks in `.cursor/hooks.json` block `Write` / `StrReplace` / `Delete` on test paths unless a one-shot allow token exists at `.cursor/hooks/state/allow-test-edits`. That token is **one file at a time** and **per prompt only** (not time-based): it stores a single allowed path, and is cleared when the agent stops and when you send the next prompt. Shell commands that look like they mutate tests (or that token) use Cursor’s native **Accept / Decline** prompt.
+
+## How to ask (Accept / Decline)
+
+When a test change seems needed, **stop all test-file edits** and request approval with a clear binary choice:
+
+1. Prefer Cursor’s **AskQuestion** UI (or equivalent approval card) with exactly two options:
+   - **Accept** — allow the proposed test change
+   - **Decline** — do not edit tests; fix product code or explain another approach
+2. If AskQuestion is unavailable, ask in chat with the same two labeled options and **wait** for an explicit Accept (or clear equivalent like “yes, edit the test”) before touching any test file.
+
+In the prompt, briefly state:
+- which **one** test file
+- what you want to change
+- why (one sentence)
+
+## After a blocked test edit
+
+1. Immediately run the grant script for **exactly one file**:
+   `python3 .cursor/hooks/grant-test-edit-allow.py --file 'path/to/file.test.js' --change 'one-sentence description'`
+   Never pass multiple `--file` flags. Never run grant without `--file` and `--change`.
+2. **Accept** → that one file is unlocked for this prompt; retry only that file. For another test file, run grant again (new Accept).
+3. **Decline / Skip** → do not edit tests; change product code instead, or ask how to proceed.
+4. Prefer AskQuestion (Accept/Decline buttons) when that tool is available in the session; otherwise use the grant-script shell prompt above.
+5. Ambiguous chat replies (e.g. “ok”, “fix it”) are **not** permission — use the button prompt.
