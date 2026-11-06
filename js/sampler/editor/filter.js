@@ -330,6 +330,7 @@ export const filterApi = {
     filterLow,
     filterHigh,
     reverb = 0,
+    gain = 1,
   } = {}) {
     if (!buffer) {
       return null;
@@ -344,6 +345,7 @@ export const filterApi = {
     );
     const filter = normalizeFilter(filterLow, filterHigh);
     const amount = clampReverb(reverb);
+    const noteGain = Math.max(0, Math.min(1, Number.isFinite(gain) ? gain : 1));
     const outDuration = srcDuration / playRate;
     const tail = amount > 0 ? Math.min(1.2, 0.35 + amount * 0.9) : 0;
     const sampleRate = buffer.sampleRate;
@@ -369,9 +371,13 @@ export const filterApi = {
     source.connect(highpass);
     highpass.connect(lowpass);
 
+    const voice = offline.createGain();
+    voice.gain.value = noteGain;
+    lowpass.connect(voice);
+
     const dry = offline.createGain();
     dry.gain.value = 1 - amount * 0.72;
-    lowpass.connect(dry);
+    voice.connect(dry);
     dry.connect(offline.destination);
 
     if (amount > 0) {
@@ -379,7 +385,7 @@ export const filterApi = {
       wet.gain.value = amount;
       const conv = offline.createConvolver();
       conv.buffer = buildOfflineImpulse(offline);
-      lowpass.connect(wet);
+      voice.connect(wet);
       wet.connect(conv);
       conv.connect(offline.destination);
     }

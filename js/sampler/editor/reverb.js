@@ -107,18 +107,29 @@ export const reverbApi = {
       this.playBinding?.filterHigh
     );
     const tap = this.ensureVoiceFilters(filter.low, filter.high) || this.source;
-    if (!this.dryGain && tap) {
+    const noteGainValue = Number.isFinite(this.voiceNoteGain)
+      ? Math.max(0, Math.min(1, this.voiceNoteGain))
+      : 1;
+    if (!this.noteGain && tap) {
+      this.noteGain = ctx.createGain();
+      this.noteGain.gain.value = noteGainValue;
+      tap.connect(this.noteGain);
+    } else if (this.noteGain) {
+      this.noteGain.gain.value = noteGainValue;
+    }
+    const from = this.noteGain || tap;
+    if (!this.dryGain && from) {
       this.dryGain = ctx.createGain();
-      tap.connect(this.dryGain);
+      from.connect(this.dryGain);
       this.dryGain.connect(this.bus());
     }
     if (this.dryGain) {
       this.dryGain.gain.value = 1 - value * 0.72;
     }
-    if (value > 0 && tap) {
+    if (value > 0 && from) {
       if (!this.wetGain) {
         this.wetGain = ctx.createGain();
-        tap.connect(this.wetGain);
+        from.connect(this.wetGain);
         this.wetGain.connect(this.ensureReverb());
       }
       this.wetGain.gain.value = value;
@@ -142,6 +153,14 @@ export const reverbApi = {
         // Already disconnected.
       }
       this.wetGain = null;
+    }
+    if (this.noteGain) {
+      try {
+        this.noteGain.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+      this.noteGain = null;
     }
     if (this.voiceHighpass) {
       try {

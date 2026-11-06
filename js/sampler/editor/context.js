@@ -1,3 +1,5 @@
+import { clampVelocitySens, velocityToGain } from "../velocity.js";
+
 export const contextApi = {
   context() {
     if (!this.audioCtx) {
@@ -42,6 +44,30 @@ export const contextApi = {
     const label = db === 0 ? "0 dB" : `${db > 0 ? "+" : ""}${db.toFixed(1)} dB`;
     knob.setAttribute("aria-valuetext", label);
     knob.title = `Volume ${label}`;
+    const tip = knob.querySelector(".knob-tip");
+    if (tip) {
+      tip.textContent = label;
+    }
+  },
+  velocityGainFromMidi(velocity) {
+    return velocityToGain(velocity, this.midiVelocitySens);
+  },
+  setMidiVelocitySens(value) {
+    this.midiVelocitySens = clampVelocitySens(value);
+    this.syncVelocityKnob();
+  },
+  syncVelocityKnob() {
+    const knob = document.getElementById("midiVelocity");
+    if (!knob) {
+      return;
+    }
+    const value = clampVelocitySens(this.midiVelocitySens);
+    knob.style.setProperty("--knob", String(value));
+    const percent = Math.round(value * 100);
+    const label = `${percent}%`;
+    knob.setAttribute("aria-valuenow", String(percent));
+    knob.setAttribute("aria-valuetext", `${percent} percent`);
+    knob.title = `MIDI velocity ${label}`;
     const tip = knob.querySelector(".knob-tip");
     if (tip) {
       tip.textContent = label;

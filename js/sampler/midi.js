@@ -73,7 +73,7 @@ export const Midi = {
         return;
       }
       this.held.add(note);
-      Sampler.handleMidi(note);
+      Sampler.handleMidi(note, velocity);
       return;
     }
     if (isNoteOff) {

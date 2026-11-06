@@ -308,6 +308,7 @@ export const recordCaptureApi = {
     filterLow,
     filterHigh,
     reverb = 0,
+    gain = 1,
   } = {}) {
     if (
       !this.recording ||
@@ -333,9 +334,11 @@ export const recordCaptureApi = {
       return;
     }
     const playRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
+    const noteGain = Math.max(0, Math.min(1, Number.isFinite(gain) ? gain : 1));
     const needsProcess =
       !Sampler.isDefaultFilter(filterLow, filterHigh) ||
-      Sampler.clampReverb(reverb) > 0;
+      Sampler.clampReverb(reverb) > 0 ||
+      noteGain < 0.999;
 
     if (needsProcess) {
       const rendered = await Sampler.renderProcessedSlice({
@@ -346,6 +349,7 @@ export const recordCaptureApi = {
         filterLow,
         filterHigh,
         reverb,
+        gain: noteGain,
       });
       if (!rendered || rendered.duration < 0.05) {
         return;

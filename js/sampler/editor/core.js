@@ -41,6 +41,13 @@ export const Sampler = {
   sliceFilter: {},
   sliceTags: {},
   volumeDb: 0,
+  /** 0 = ignore MIDI velocity, 1 = full velocity→gain. */
+  midiVelocitySens: 0.75,
+  /** One-shot gain applied by the next startSource (MIDI sets this). */
+  noteGainAmount: 1,
+  /** Gain captured for the active voice / record bounce. */
+  voiceNoteGain: 1,
+  noteGain: null,
   /** Working tempo for the loaded sample (source meta stays original). */
   sampleRecordingBpm: null,
   manualTransients: [],

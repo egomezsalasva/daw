@@ -275,6 +275,10 @@ export const playbackApi = {
       filterLow: freqs.low,
       filterHigh: freqs.high,
     };
+    const noteGain = Number.isFinite(this.noteGainAmount)
+      ? Math.max(0, Math.min(1, this.noteGainAmount))
+      : 1;
+    this.voiceNoteGain = noteGain;
     this.applyVoiceReverb(amount);
     this.startedAt = ctx.currentTime;
     source.start(0, offset, duration);
@@ -286,6 +290,7 @@ export const playbackApi = {
       filterLow: freqs.low,
       filterHigh: freqs.high,
       reverb: amount,
+      gain: noteGain,
     });
     if (recorded && typeof recorded.catch === "function") {
       recorded.catch(() => {});

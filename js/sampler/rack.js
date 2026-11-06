@@ -156,9 +156,11 @@ export function bindRack() {
   bindSamplerResize();
   bindReverbKnob();
   bindVolumeKnob();
+  bindVelocityKnob();
   bindFreqSlider();
   Sampler.syncVolumeKnob();
   Sampler.syncReverbKnob();
+  Sampler.syncVelocityKnob();
   Sampler.syncFilterUi();
   Rack.setSource(Rack.source);
 }
@@ -369,6 +371,74 @@ function bindReverbKnob() {
       showKnobTip(knob);
       hideKnobTip(knob);
     }
+  });
+}
+
+function bindVelocityKnob() {
+  const knob = document.getElementById("midiVelocity");
+  if (!knob) {
+    return;
+  }
+  let drag = null;
+  knob.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    knob.setPointerCapture(event.pointerId);
+    drag = { y: event.clientY, value: Sampler.midiVelocitySens };
+    Sampler.syncVelocityKnob();
+    showKnobTip(knob);
+  });
+  knob.addEventListener("pointermove", (event) => {
+    if (!drag) {
+      return;
+    }
+    Sampler.setMidiVelocitySens(drag.value - (event.clientY - drag.y) / 120);
+    showKnobTip(knob);
+  });
+  const endDrag = () => {
+    if (!drag) {
+      return;
+    }
+    drag = null;
+    hideKnobTip(knob);
+  };
+  knob.addEventListener("pointerup", endDrag);
+  knob.addEventListener("pointercancel", endDrag);
+  knob.addEventListener("click", () => {
+    Sampler.syncVelocityKnob();
+    showKnobTip(knob);
+    hideKnobTip(knob);
+  });
+  knob.addEventListener("keydown", (event) => {
+    const step = event.shiftKey ? 0.1 : 0.05;
+    if (event.key === "ArrowUp" || event.key === "ArrowRight") {
+      event.preventDefault();
+      Sampler.setMidiVelocitySens(Sampler.midiVelocitySens + step);
+      showKnobTip(knob);
+      hideKnobTip(knob);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      Sampler.setMidiVelocitySens(Sampler.midiVelocitySens - step);
+      showKnobTip(knob);
+      hideKnobTip(knob);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      Sampler.setMidiVelocitySens(0);
+      showKnobTip(knob);
+      hideKnobTip(knob);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      Sampler.setMidiVelocitySens(1);
+      showKnobTip(knob);
+      hideKnobTip(knob);
+    }
+  });
+  knob.addEventListener("dblclick", () => {
+    Sampler.setMidiVelocitySens(0.75);
+    showKnobTip(knob);
+    hideKnobTip(knob);
   });
 }
 
