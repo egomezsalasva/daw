@@ -35,7 +35,13 @@ export const lanesLoadApi = {
     this.applyListWidth?.();
 
     const clipWavs = data.clipWavs || {};
+    const reportedMissing = new Set(
+      (Array.isArray(data.missingClipIds) ? data.missingClipIds : []).map(
+        String
+      )
+    );
     const buffers = {};
+    const decodeFailed = [];
     const ctx = Sampler.context();
     await ctx.resume();
     for (const [clipId, wav] of Object.entries(clipWavs)) {
@@ -46,7 +52,7 @@ export const lanesLoadApi = {
         );
         buffers[String(clipId)] = await ctx.decodeAudioData(bytes.slice(0));
       } catch {
-        // Skip a clip that no longer decodes.
+        decodeFailed.push(String(clipId));
       }
     }
 
@@ -67,14 +73,17 @@ export const lanesLoadApi = {
       this.syncVolumeUi(id);
     });
 
+    const missingClipIds = [];
     ids.forEach((trackId) => {
       (tracks.clips?.[trackId] || []).forEach((entry) => {
-        const buffer = buffers[String(entry.id)];
+        const clipId = String(entry.id);
+        const buffer = buffers[clipId];
         if (!buffer) {
+          missingClipIds.push(clipId);
           return;
         }
         const clip = {
-          id: String(entry.id),
+          id: clipId,
           buffer,
           startBeat: Math.max(0, Number(entry.startBeat) || 0),
           offset: Math.max(0, Number(entry.offset) || 0),
@@ -105,5 +114,10 @@ export const lanesLoadApi = {
         this.redrawClip(id, clip.id);
       });
     });
+
+    const allMissing = [
+      ...new Set([...reportedMissing, ...decodeFailed, ...missingClipIds]),
+    ];
+    return { missingClipIds: allMissing };
   },
 };

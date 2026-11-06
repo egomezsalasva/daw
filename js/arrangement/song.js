@@ -5,10 +5,36 @@ import { SlicePack } from "../sampler/slice-pack/index.js";
 import { Tracks } from "./tracks/core.js";
 import { Transport } from "./transport.js";
 
+/** Clip ids in a snapshot whose wav bytes are missing (would destroy audio on save). */
+export function clipIdsMissingWav(payload) {
+  const missing = [];
+  const trackClips = payload?.tracks?.clips || {};
+  Object.entries(trackClips).forEach(([trackId, list]) => {
+    (Array.isArray(list) ? list : []).forEach((clip) => {
+      const wav = clip?.wav;
+      const ok =
+        wav &&
+        (typeof wav.byteLength === "number"
+          ? wav.byteLength > 0
+          : typeof wav.length === "number" && wav.length > 0);
+      if (!ok) {
+        missing.push({ trackId: String(trackId), id: String(clip?.id || "") });
+      }
+    });
+  });
+  return missing;
+}
+
+function saveSucceeded(result) {
+  return result === true || result?.ok === true;
+}
+
 export const Song = {
   name: "",
   pendingRemoveName: null,
   pendingNewAfterSave: false,
+  /** Set when a load dropped clip audio — blocks overwrite saves. */
+  loadIssues: null,
 
   snapshot() {
     const clips = {};
@@ -60,6 +86,47 @@ export const Song = {
     };
   },
 
+  warnLoadIssues(missingClipIds) {
+    const count = missingClipIds.length;
+    window.alert(
+      `Song loaded incompletely: ${count} clip${
+        count === 1 ? "" : "s"
+      } missing audio. Saving is blocked so the file on disk is not overwritten.`
+    );
+  },
+
+  warnSaveBlocked(reason) {
+    if (reason === "load-incomplete") {
+      window.alert(
+        "Cannot save: this song loaded with missing clip audio. Start a new song or reload a complete copy to avoid overwriting the file on disk."
+      );
+      return;
+    }
+    if (reason === "missing-wav") {
+      window.alert(
+        "Cannot save: some clips have no audio in memory. The song on disk was left unchanged."
+      );
+      return;
+    }
+    window.alert("Could not save song. The file on disk was left unchanged.");
+  },
+
+  /** Build + validate snapshot; returns payload or null if save must abort. */
+  prepareSavePayload(name) {
+    if (this.loadIssues?.missingClipIds?.length) {
+      this.warnSaveBlocked("load-incomplete");
+      return null;
+    }
+    const payload = this.snapshot();
+    payload.name = name;
+    const missing = clipIdsMissingWav(payload);
+    if (missing.length > 0) {
+      this.warnSaveBlocked("missing-wav");
+      return null;
+    }
+    return payload;
+  },
+
   askNew() {
     document.getElementById("songNewModal")?.showModal();
   },
@@ -76,10 +143,13 @@ export const Song = {
     this.closeNew();
     if (shouldSave) {
       if (this.name && window.daw?.song) {
-        const payload = this.snapshot();
-        payload.name = this.name;
+        const payload = this.prepareSavePayload(this.name);
+        if (!payload) {
+          return;
+        }
         const saved = await window.daw.song.save(payload);
-        if (!saved) {
+        if (!saveSucceeded(saved)) {
+          this.warnSaveBlocked(saved?.reason || "write-failed");
           return;
         }
         await this.createNew();
@@ -95,6 +165,7 @@ export const Song = {
   /** Blank arrangement + clear sampler key assignments. */
   async createNew() {
     this.pendingNewAfterSave = false;
+    this.loadIssues = null;
     this.closeNew();
     this.name = "";
     await window.daw?.song?.clearLast?.();
@@ -141,6 +212,11 @@ export const Song = {
   },
 
   openSave() {
+    if (this.loadIssues?.missingClipIds?.length) {
+      this.warnSaveBlocked("load-incomplete");
+      this.pendingNewAfterSave = false;
+      return;
+    }
     const modal = document.getElementById("songSaveModal");
     const input = document.getElementById("songNameInput");
     if (!modal || !input) {
@@ -168,16 +244,21 @@ export const Song = {
     if (!name || !window.daw?.song) {
       return;
     }
-    const payload = this.snapshot();
-    payload.name = name;
+    const payload = this.prepareSavePayload(name);
+    if (!payload) {
+      return;
+    }
     const saved = await window.daw.song.save(payload);
-    if (saved) {
-      this.name = name;
-      modal?.close();
-      if (this.pendingNewAfterSave) {
-        this.pendingNewAfterSave = false;
-        await this.createNew();
-      }
+    if (!saveSucceeded(saved)) {
+      this.warnSaveBlocked(saved?.reason || "write-failed");
+      return;
+    }
+    this.name = name;
+    this.loadIssues = null;
+    modal?.close();
+    if (this.pendingNewAfterSave) {
+      this.pendingNewAfterSave = false;
+      await this.createNew();
     }
   },
 
@@ -305,7 +386,23 @@ export const Song = {
       return;
     }
     this.name = String(data.name || fallbackName || "").trim();
-    await Tracks.loadSong(data);
+    const loadResult = await Tracks.loadSong(data);
+    const missingClipIds = [
+      ...new Set(
+        [
+          ...(Array.isArray(data.missingClipIds) ? data.missingClipIds : []),
+          ...(Array.isArray(loadResult?.missingClipIds)
+            ? loadResult.missingClipIds
+            : []),
+        ].map(String)
+      ),
+    ];
+    if (missingClipIds.length > 0) {
+      this.loadIssues = { missingClipIds };
+      this.warnLoadIssues(missingClipIds);
+    } else {
+      this.loadIssues = null;
+    }
     const transport = data.transport || {};
     Transport.stop();
     Transport.setBpm(transport.bpm);

@@ -2,6 +2,10 @@ const { app } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const { removeDir } = require("./removeDir");
+const {
+  saveSongToDirectory,
+  loadSongFromDirectory,
+} = require("./song-persist");
 
 function songsDir() {
   const dir = path.join(app.getPath("userData"), "songs");
@@ -67,72 +71,14 @@ function registerSongsIpc(ipcMain) {
   ipcMain.handle("song:save", async (_event, song) => {
     const name = songName(song?.name);
     if (!name) {
-      return false;
+      return { ok: false, reason: "invalid-name" };
     }
     const dir = path.join(songsDir(), name);
-    const clipsDir = path.join(dir, "clips");
-    removeDir(dir);
-    fs.mkdirSync(clipsDir, { recursive: true });
-
-    const clips = {};
-    const trackClips = song?.tracks?.clips || {};
-    Object.entries(trackClips).forEach(([trackId, list]) => {
-      clips[trackId] = (Array.isArray(list) ? list : []).map((clip) => {
-        const id = String(clip.id || "");
-        const file = `${id.replace(/[^\w.-]+/g, "_") || "clip"}.wav`;
-        if (clip?.wav) {
-          fs.writeFileSync(path.join(clipsDir, file), Buffer.from(clip.wav));
-        }
-        return {
-          id,
-          file,
-          startBeat: Number(clip.startBeat) || 0,
-          offset: Number(clip.offset) || 0,
-          duration: Number(clip.duration) || 0,
-          rate: Number(clip.rate) > 0 ? Number(clip.rate) : 1,
-          z: Number.isFinite(clip.z) ? Number(clip.z) : 0,
-          warps: Array.isArray(clip.warps)
-            ? clip.warps.map((warp) => ({ ...warp }))
-            : [],
-          transientStep:
-            clip.transientStep == null ? 1 : Number(clip.transientStep) || 1,
-        };
-      });
-    });
-
-    const payload = {
-      name,
-      version: 1,
-      transport:
-        song?.transport && typeof song.transport === "object"
-          ? song.transport
-          : {},
-      tracks: {
-        ids: Array.isArray(song?.tracks?.ids)
-          ? song.tracks.ids.map(String)
-          : [],
-        nextId: Math.max(1, Number(song?.tracks?.nextId) || 1),
-        nextClip: Math.max(1, Number(song?.tracks?.nextClip) || 1),
-        activeId: String(song?.tracks?.activeId || ""),
-        listWidth: Number(song?.tracks?.listWidth) || 180,
-        heights:
-          song?.tracks?.heights && typeof song.tracks.heights === "object"
-            ? song.tracks.heights
-            : {},
-        muted:
-          song?.tracks?.muted && typeof song.tracks.muted === "object"
-            ? song.tracks.muted
-            : {},
-        volumeDb:
-          song?.tracks?.volumeDb && typeof song.tracks.volumeDb === "object"
-            ? song.tracks.volumeDb
-            : {},
-        clips,
-      },
-    };
-    fs.writeFileSync(path.join(dir, "song.json"), JSON.stringify(payload));
-    writeLastSong(name);
-    return true;
+    const result = saveSongToDirectory(dir, { ...song, name });
+    if (result.ok) {
+      writeLastSong(name);
+    }
+    return result;
   });
 
   ipcMain.handle("song:load", async (_event, value) => {
@@ -140,31 +86,17 @@ function registerSongsIpc(ipcMain) {
     if (!name) {
       return null;
     }
-    const dir = path.join(songsDir(), name);
-    try {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(dir, "song.json"), "utf8")
-      );
-      const clipWavs = {};
-      const trackClips = data?.tracks?.clips || {};
-      Object.values(trackClips).forEach((list) => {
-        (Array.isArray(list) ? list : []).forEach((clip) => {
-          if (!clip?.file || !clip?.id) {
-            return;
-          }
-          try {
-            const wav = fs.readFileSync(path.join(dir, "clips", clip.file));
-            clipWavs[String(clip.id)] = new Uint8Array(wav);
-          } catch {
-            // Missing clip audio.
-          }
-        });
-      });
-      writeLastSong(name);
-      return { ...data, name: data.name || name, clipWavs };
-    } catch {
+    const loaded = loadSongFromDirectory(path.join(songsDir(), name));
+    if (!loaded) {
       return null;
     }
+    writeLastSong(name);
+    return {
+      ...loaded.data,
+      name: loaded.data.name || name,
+      clipWavs: loaded.clipWavs,
+      missingClipIds: loaded.missingClipIds,
+    };
   });
 
   ipcMain.handle("song:remove", async (_event, value) => {
@@ -184,4 +116,10 @@ function registerSongsIpc(ipcMain) {
   });
 }
 
-module.exports = { registerSongsIpc, songName, readLastSong, writeLastSong };
+module.exports = {
+  registerSongsIpc,
+  songName,
+  readLastSong,
+  writeLastSong,
+  songsDir,
+};
