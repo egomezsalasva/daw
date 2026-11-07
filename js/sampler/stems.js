@@ -146,8 +146,13 @@ export async function splitSampleRecording(item) {
     closeProgress();
   } catch (error) {
     closeProgress();
-    document.getElementById("clipLockedMessage").textContent =
-      error?.message || "Stem split failed.";
+    // Electron wraps IPC failures as "Error invoking remote method 'x': …".
+    const raw = String(error?.message || error || "Stem split failed.");
+    const message = raw.replace(
+      /^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i,
+      ""
+    );
+    document.getElementById("clipLockedMessage").textContent = message;
     document.getElementById("clipLockedModal").showModal();
   } finally {
     stopProgress?.();
