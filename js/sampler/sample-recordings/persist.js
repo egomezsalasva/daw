@@ -17,13 +17,12 @@ export const persistApi = {
     let parent;
     if (folderId !== undefined) {
       parent = folderId;
-    } else if (this.path.length) {
-      parent = this.path[this.path.length - 1];
     } else {
+      // Always land new takes in today's day folder, even if browsing a split
+      // subfolder (Miller path must not become the save destination).
       const dayFolder = this.ensureDayFolder();
       parent = dayFolder?.id ?? ROOT;
-      // Open today's folder so the new sample recording is visible at root.
-      if (dayFolder && !this.path.length) {
+      if (dayFolder) {
         this.path = [dayFolder.id];
       }
     }

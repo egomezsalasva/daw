@@ -79,7 +79,8 @@ describe("applyMap / splitOnTransients", () => {
         const starts = this.transients.length ? this.transients : [0];
         return starts.map((start, index) => ({
           start,
-          end: index + 1 < starts.length ? starts[index + 1] : this.buffer.length,
+          end:
+            index + 1 < starts.length ? starts[index + 1] : this.buffer.length,
         }));
       },
     };
