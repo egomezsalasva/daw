@@ -55,9 +55,13 @@ export const loadApi = {
       status.textContent = this.sampleName;
     }
     this.syncTransport();
-    this.splitOnTransients();
-    this.draw();
+    // Apply the saved map first (includes splitOnTransients). Calling split
+    // alone before apply used to wipe map state on a new buffer identity.
     SampleRecordings.applyCurrent();
+    if (this.transientBuffer !== this.buffer) {
+      this.splitOnTransients();
+    }
+    this.draw();
   },
   beginCapture() {
     this.stopPlayback();

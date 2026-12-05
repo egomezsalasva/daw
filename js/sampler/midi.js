@@ -73,7 +73,13 @@ export const Midi = {
         return;
       }
       this.held.add(note);
-      Sampler.handleMidi(note, velocity);
+      try {
+        Sampler.handleMidi(note, velocity);
+      } catch (error) {
+        // Never leave the note stuck in `held` or later presses are ignored.
+        this.held.delete(note);
+        console.error(error);
+      }
       return;
     }
     if (isNoteOff) {

@@ -125,7 +125,16 @@ export const playbackApi = {
     }
     this.startSource(0, this.buffer.duration, null, 0);
   },
-  playSlice(start, semitone = 0, pitched = false) {
+  resolveNoteGain(gain) {
+    if (Number.isFinite(gain)) {
+      return Math.max(0, Math.min(1, gain));
+    }
+    if (Number.isFinite(this.noteGainAmount)) {
+      return Math.max(0, Math.min(1, this.noteGainAmount));
+    }
+    return 1;
+  },
+  playSlice(start, semitone = 0, pitched = false, gain) {
     if (!this.buffer) {
       return;
     }
@@ -144,10 +153,11 @@ export const playbackApi = {
       SampleRecordings.selectedId,
       pitched,
       this.reverbFor(range.start),
-      this.filterFor(range.start)
+      this.filterFor(range.start),
+      gain
     );
   },
-  playBinding(item, binding) {
+  playBinding(item, binding, gain) {
     const pick = this.pickBatchEntry?.(binding) || {
       takeId: String(binding?.takeId || item?.id || ""),
       start: Number(binding?.start) || 0,
@@ -180,7 +190,8 @@ export const playbackApi = {
       String(target.id),
       Boolean(binding.pitched),
       this.reverbFor(start, String(target.id), binding),
-      this.filterFor(start, String(target.id), binding)
+      this.filterFor(start, String(target.id), binding),
+      gain
     );
     return true;
   },
@@ -242,7 +253,8 @@ export const playbackApi = {
     takeId = SampleRecordings.selectedId,
     pitched = false,
     reverb = 0,
-    filter = null
+    filter = null,
+    gain
   ) {
     if (!buffer) {
       return;
@@ -275,9 +287,7 @@ export const playbackApi = {
       filterLow: freqs.low,
       filterHigh: freqs.high,
     };
-    const noteGain = Number.isFinite(this.noteGainAmount)
-      ? Math.max(0, Math.min(1, this.noteGainAmount))
-      : 1;
+    const noteGain = this.resolveNoteGain(gain);
     this.voiceNoteGain = noteGain;
     this.applyVoiceReverb(amount);
     this.startedAt = ctx.currentTime;

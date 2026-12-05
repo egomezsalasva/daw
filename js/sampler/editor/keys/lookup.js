@@ -105,7 +105,7 @@ export const keysLookupApi = {
     this.draw();
   },
 
-  recallLetter(binding) {
+  recallLetter(binding, gain) {
     if (!binding) {
       return;
     }
@@ -117,7 +117,7 @@ export const keysLookupApi = {
         String(entry.id) ===
         String(binding.takeId || binding.sampleRecordingId || "")
     );
-    playbackApi.playBinding.call(this, fallback, binding);
+    playbackApi.playBinding.call(this, fallback, binding, gain);
     const voice = this.playBinding;
     if (
       voice &&

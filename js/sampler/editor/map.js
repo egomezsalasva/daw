@@ -83,11 +83,13 @@ export const mapApi = {
       3,
       Math.max(1, Number(map.transientStep) || 1)
     );
+    // Apply map fields before splitOnTransients so a fresh buffer does not
+    // rebuild from an empty in-memory map.
     this.manualTransients = Array.isArray(map.manualTransients)
-      ? map.manualTransients.map(Number)
+      ? map.manualTransients.map(Number).filter((n) => Number.isFinite(n))
       : [];
     this.suppressedTransients = Array.isArray(map.suppressedTransients)
-      ? map.suppressedTransients.map(Number)
+      ? map.suppressedTransients.map(Number).filter((n) => Number.isFinite(n))
       : [];
     this.chunkKeys = { ...(map.chunkKeys || {}) };
     this.chunkMidi = {};
@@ -180,21 +182,17 @@ export const mapApi = {
       return;
     }
     if (this.transientBuffer !== this.buffer) {
+      // New AudioBuffer identity — refresh detection only.
+      // Never wipe manualTransients / keys / tags here: applyMap restores
+      // the saved map right after a sample switch, and clearing first was
+      // destroying slices (and could stash an empty map over a good one).
       this.transientCandidates = findTransientCandidates(this.buffer);
       this.transientBuffer = this.buffer;
       this.selectedChunk = null;
       this.selectedTransient = null;
-      this.chunkKeys = {};
-      this.chunkMidi = {};
-      this.sliceReverb = {};
-      this.sliceFilter = {};
-      this.sliceTags = {};
       this.selectedPitch = null;
-      this.pitchKeys = {};
-      this.pitchMidi = {};
-      this.manualTransients = [];
-      this.suppressedTransients = [];
-      this.resetView();
+      this.dragTransient = null;
+      this.resetView?.();
     }
     const skipped = new Set(this.suppressedTransients);
     const auto = filterTransients(this.transientCandidates, this.transientStep);
