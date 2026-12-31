@@ -144,7 +144,9 @@ window.addEventListener(
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) {
-        if (shouldAuditionSample(event.target)) {
+        if (Tracks.recording) {
+          Tracks.stopRecord();
+        } else if (shouldAuditionSample(event.target)) {
           auditionSample();
         } else {
           togglePlayPause();
